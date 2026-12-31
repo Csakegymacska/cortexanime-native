@@ -136,6 +136,7 @@ struct StreamInfo: Decodable {
             }
         } catch { savedData = !trending.isEmpty;guard !(error is CancellationError),!Task.isCancelled else { return };networkUnavailable = Connectivity.isNetworkFailure(error);self.error = error.localizedDescription }
         do { let data = try await api.data("/api/hu-catalog");if let rows = try JSONSerialization.jsonObject(with:data) as? [[String:Any]] { titles = rows.compactMap { Anime(json:$0) } } } catch { if titles.isEmpty,!(error is CancellationError),!Task.isCancelled { self.error = error.localizedDescription } }
+        await CortexTVLiveStore.refresh(api: api)
         if let updated,let data = try? JSONEncoder().encode(Snapshot(trending:trending,seasonal:seasonal,titles:titles,date:updated,source:metadataSource,backup:backupMetadata)) { try? data.write(to:cache,options:.atomic) }
     }
     private func loadHomeEndpoint() async -> Bool {

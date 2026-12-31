@@ -35,6 +35,50 @@ struct CortexTVGuide: Decodable {
     let guide: [CortexTVItem]?
 }
 
+struct CortexTVLiveStamp: Codable {
+    let aid: Int
+    let ep: Int
+    let startedAt: Double
+    let endsAt: Double
+}
+
+/// 6.5.1: az épp sugárzott TV-műsor nyilvántartása, hogy az adott epizódot
+/// máshonnan (részeglistáról, keresésből, folytatás-sorból) megnyitva is az
+/// élő ponttól induljon a lejátszás, ne az elejétől. A TV fül és a katalógus-
+/// betöltés frissíti; csak a szerver által éppen megadott időablakra érvényes.
+enum CortexTVLiveStore {
+    static let key = "tv.live.current.v1"
+
+    static func save(_ item: CortexTVItem) {
+        let stamp = CortexTVLiveStamp(aid: item.aid, ep: max(1, item.ep), startedAt: item.startedAt, endsAt: item.endsAt)
+        if let data = try? JSONEncoder().encode(stamp) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    static func current() -> CortexTVLiveStamp? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(CortexTVLiveStamp.self, from: data)
+    }
+
+    static func liveOffset(aid: Int, episode: Int) -> Double? {
+        guard let stamp = current(), stamp.aid == aid, stamp.ep == episode else { return nil }
+        let now = Date().timeIntervalSince1970
+        let start = stamp.startedAt / 1000
+        let end = stamp.endsAt / 1000
+        guard now >= start, now < end else { return nil }
+        return now - start
+    }
+
+    @MainActor
+    static func refresh(api: APIClient) async {
+        guard let data = try? await api.data("/api/tv/now"),
+              let decoded = try? JSONDecoder().decode(CortexTVNow.self, from: data),
+              let now = decoded.now else { return }
+        save(now)
+    }
+}
+
 enum CortexTVRoute {
     /// Élő útvonal építése: a normál katalógus-feloldást használja (HU felirat,
     /// forrásfrissítés), de a kulcs és a cím a TV-műsoré, a lejátszó pedig az
@@ -55,6 +99,7 @@ enum CortexTVRoute {
         route.episodeLabel = item.isMovie == true ? "CortexAnime TV · Movie" : "CortexAnime TV · Episode \(episode)"
         route.next = nil
         route.startPosition = max(0, Date().timeIntervalSince1970 - item.startedAt / 1000)
+        route.liveStartedAt = item.startedAt / 1000
         if route.subtitleURL == nil { route.subtitleMessage = "Selected subtitles unavailable. Choose another track in player options." }
         route.reload = { try await make(catalog: catalog, item: item) }
         return route
@@ -265,6 +310,7 @@ struct NativeTV: View {
             payload = try JSONDecoder().decode(CortexTVNow.self, from: nowData)
             error = nil
             needsLogin = false
+            if let current = payload?.now { CortexTVLiveStore.save(current) }
             if let guideData = try? await api.data("/api/tv/epg"),
                let decodedGuide = try? JSONDecoder().decode(CortexTVGuide.self, from: guideData) {
                 guide = decodedGuide.guide ?? []

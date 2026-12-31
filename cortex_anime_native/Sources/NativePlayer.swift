@@ -141,6 +141,10 @@ struct PlaybackRoute: Identifiable {
     /// 6.5.0: Community TV élő pozíció — ha be van állítva, a szokásos mentett
     /// folytatási pont helyett a sugárzás élő pontjáról indul a lejátszás.
     var startPosition: Double? = nil
+    /// 6.5.1: Community TV sugárzás kezdete (epoch mp) — az élő pozíciót az
+    /// indulás pillanatában ebből számolja újra a lejátszó, így a forrás-
+    /// keresési idő alatt sem marad el a pontosság.
+    var liveStartedAt: Double? = nil
     var reload: (@MainActor () async throws -> PlaybackRoute)? = nil
     var next: (@MainActor () async throws -> PlaybackRoute)? = nil
 }
@@ -242,8 +246,24 @@ struct PlaybackRoute: Identifiable {
                     guard self.generation == token else { return }
                     self.duration = loaded.isFinite && loaded > 0 ? loaded : 0
                     let saved = UserDefaults.standard.double(forKey: "resume." + self.route.key)
-                    let startTarget = self.route.startPosition.flatMap { PlaybackPolicy.resumePosition(saved: $0, duration: self.duration) }
-                    if let resume = startTarget ?? PlaybackPolicy.resumePosition(saved: saved, duration: self.duration) {
+                    var liveTarget: Double?
+                    if let startedAt = self.route.liveStartedAt {
+                        liveTarget = max(0, Date().timeIntervalSince1970 - startedAt)
+                    } else if let startPosition = self.route.startPosition {
+                        liveTarget = startPosition
+                    } else if let anime = self.route.anime {
+                        liveTarget = CortexTVLiveStore.liveOffset(aid: anime.id, episode: self.route.episode)
+                    }
+                    if let live = liveTarget {
+                        var target = max(0, live)
+                        if self.duration.isFinite, self.duration > 2 { target = min(target, max(0, self.duration - 1)) }
+                        if target >= 1 {
+                            let tolerance = CMTime(seconds: 2, preferredTimescale: 600)
+                            let finished = await self.player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance)
+                            guard self.generation == token else { return }
+                            if !finished { self.fail("The live position could not be restored. Try again.", transient: true); return }
+                        }
+                    } else if let resume = PlaybackPolicy.resumePosition(saved: saved, duration: self.duration) {
                         let finished = await self.player.seek(to: CMTime(seconds: resume, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
                         guard self.generation == token else { return }
                         if !finished { self.fail("The saved position could not be restored. Try restarting the episode.", transient: true); return }
