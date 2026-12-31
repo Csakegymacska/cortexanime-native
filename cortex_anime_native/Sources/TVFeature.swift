@@ -1,0 +1,327 @@
+import SwiftUI
+
+// MARK: - 6.5.0 Community TV (élő adás az app natív lejátszójával)
+//
+// A webes CortexAnime TV (cortanime.eu/tv) élő műsorrendje: a szerver mondja meg,
+// éppen mi megy és hol tart a sugárzás (startedAt + offset). Az app a saját
+// lejátszóját (PlayerPresenter / NativePlayer) nyitja meg az élő pozícióval —
+// minden néző ugyanott tart, mint a weben.
+
+struct CortexTVItem: Decodable, Identifiable {
+    let aid: Int
+    let ep: Int
+    let title: String
+    let type: String?
+    let isMovie: Bool?
+    let dur: Double
+    let cover: String?
+    let startedAt: Double
+    let endsAt: Double
+    let offset: Double?
+    var id: String { "\(aid).\(ep).\(Int(startedAt))" }
+}
+
+struct CortexTVNow: Decodable {
+    let ok: Bool?
+    let serverTime: Double?
+    let now: CortexTVItem?
+    let next: [CortexTVItem]?
+}
+
+struct CortexTVGuide: Decodable {
+    let ok: Bool?
+    let serverTime: Double?
+    let now: CortexTVItem?
+    let guide: [CortexTVItem]?
+}
+
+enum CortexTVRoute {
+    /// Élő útvonal építése: a normál katalógus-feloldást használja (HU felirat,
+    /// forrásfrissítés), de a kulcs és a cím a TV-műsoré, a lejátszó pedig az
+    /// élő pozícióból indul. Nincs automatikus következő epizód: a műsorrendet
+    /// a szerver adja.
+    @MainActor
+    static func make(catalog: CatalogModel, item: CortexTVItem) async throws -> PlaybackRoute {
+        let episode = max(1, item.ep)
+        let anime = try await catalog.detail(item.aid)
+        let info = try await catalog.resolve(anime, episode: episode, language: "hun")
+        guard let url = info.playbackURL else { throw AppFailure.message(info.unavailableReason) }
+        let key = "tv.\(item.aid).\(episode).\(Int(item.startedAt / 1000))"
+        var route = PlaybackRoute(title: item.title, url: url, key: key, subtitleURL: info.subtitle(language: "hun")?.url)
+        route.anime = anime
+        route.episode = episode
+        route.language = "hun"
+        route.info = info
+        route.episodeLabel = item.isMovie == true ? "CortexAnime TV · Movie" : "CortexAnime TV · Episode \(episode)"
+        route.next = nil
+        route.startPosition = max(0, Date().timeIntervalSince1970 - item.startedAt / 1000)
+        if route.subtitleURL == nil { route.subtitleMessage = "Selected subtitles unavailable. Choose another track in player options." }
+        route.reload = { try await make(catalog: catalog, item: item) }
+        return route
+    }
+}
+
+struct NativeTV: View {
+    @ObservedObject private var appearancePaletteRevision = CortexPaletteStore.shared
+    @EnvironmentObject private var catalog: CatalogModel
+    @EnvironmentObject private var api: APIClient
+    @State private var payload: CortexTVNow?
+    @State private var guide: [CortexTVItem] = []
+    @State private var route: PlaybackRoute?
+    @State private var loading = true
+    @State private var opening = false
+    @State private var error: String?
+    @State private var playError: String?
+    @State private var needsLogin = false
+    @State private var tick = Date()
+
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "hu_HU")
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                if loading && payload == nil {
+                    ProgressView(AppLanguage.text(en: "Loading programme…", hu: "Műsor betöltése…"))
+                        .frame(maxWidth: .infinity, minHeight: 180)
+                } else if payload?.now == nil {
+                    NativeError(text: errorText) { Task { await load() } }
+                } else if let item = payload?.now {
+                    nowCard(item)
+                    if let next = payload?.next, !next.isEmpty { upNext(next) }
+                }
+                if !guide.isEmpty { guideSection }
+            }
+            .padding(16)
+            .padding(.bottom, 20)
+        }
+        .background(Color.cortexBlack)
+        .navigationTitle("TV")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.cortexBlack, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .refreshable { await load() }
+        .task {
+            tick = Date()
+            await load()
+            var count = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { break }
+                tick = Date()
+                count += 1
+                if count >= 30 {
+                    count = 0
+                    await load(quiet: true)
+                }
+            }
+        }
+        .handOffPlayerRoute($route)
+        .accessibilityIdentifier("tv.root")
+    }
+
+    private var errorText: String {
+        if needsLogin {
+            return AppLanguage.text(
+                en: "Sign in with Discord to watch CortexAnime TV live.",
+                hu: "Jelentkezz be Discorddal a CortexAnime TV élő nézéséhez."
+            )
+        }
+        return error ?? "TV unavailable."
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Text("LIVE")
+                .font(.system(size: 11, weight: .black))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.red, in: Capsule())
+            VStack(alignment: .leading, spacing: 2) {
+                Text("CortexAnime TV")
+                    .font(.system(size: 22, weight: .black))
+                Text(AppLanguage.text(en: "24/7 community live broadcast", hu: "24/7 közösségi élő adás"))
+                    .font(.caption)
+                    .foregroundStyle(Color.cortexText.opacity(0.55))
+            }
+            Spacer()
+        }
+    }
+
+    private func nowCard(_ item: CortexTVItem) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 14) {
+                AnimeArtwork(url: coverURL(item))
+                    .frame(width: 92, height: 134)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                VStack(alignment: .leading, spacing: 6) {
+                    SectionHeading(title: AppLanguage.text(en: "Now Playing", hu: "Most megy"))
+                    Text(item.title)
+                        .font(.system(size: 19, weight: .black))
+                        .lineLimit(3)
+                    Text("\(clock(item.startedAt)) – \(clock(item.endsAt))")
+                        .font(.caption)
+                        .foregroundStyle(Color.cortexText.opacity(0.55))
+                    Text(kindLabel(item))
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color.cortexPurple)
+                }
+            }
+            progressBar(item)
+            HStack(spacing: 8) {
+                Text(remainingText(item))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.cortexText.opacity(0.7))
+                Spacer()
+                Text("\(Int(progressFraction(item) * 100))%")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.cortexPurple)
+            }
+            PrimaryButton(title: opening
+                ? AppLanguage.text(en: "Finding source…", hu: "Forrás keresése…")
+                : AppLanguage.text(en: "Watch live", hu: "Élő nézése")) { play(item) }
+                .disabled(opening)
+            if let playError {
+                Text(playError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        }
+        .padding(16)
+        .background(Color.cortexPanel, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.cortexPurple.opacity(0.35)))
+        .accessibilityIdentifier("tv.nowCard")
+    }
+
+    private func progressBar(_ item: CortexTVItem) -> some View {
+        let fraction = progressFraction(item)
+        return GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.12))
+                Capsule()
+                    .fill(LinearGradient(colors: [Color.cortexPurple, Color.cyan], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: geometry.size.width * fraction)
+            }
+        }
+        .frame(height: 5)
+    }
+
+    private func upNext(_ items: [CortexTVItem]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeading(title: AppLanguage.text(en: "Up Next", hu: "Következik"))
+            ForEach(items) { item in itemRow(item, live: false) }
+        }
+    }
+
+    private var guideSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeading(title: AppLanguage.text(en: "Programme guide", hu: "Műsorújság"))
+            ForEach(guide) { item in
+                itemRow(item, live: item.id == payload?.now?.id)
+            }
+        }
+    }
+
+    private func itemRow(_ item: CortexTVItem, live: Bool) -> some View {
+        HStack(spacing: 12) {
+            AnimeArtwork(url: coverURL(item))
+                .frame(width: 44, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title)
+                    .font(.subheadline.weight(.bold))
+                    .lineLimit(2)
+                Text("\(clock(item.startedAt)) – \(clock(item.endsAt)) · \(kindLabel(item))")
+                    .font(.caption)
+                    .foregroundStyle(Color.cortexText.opacity(0.55))
+            }
+            Spacer()
+            if live {
+                Text("LIVE")
+                    .font(.system(size: 10, weight: .black))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.red, in: Capsule())
+            }
+        }
+        .padding(12)
+        .background(Color.cortexPanel, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(live ? Color.red.opacity(0.5) : .clear, lineWidth: 1))
+    }
+
+    private func load(quiet: Bool = false) async {
+        if !quiet { loading = true }
+        defer { loading = false }
+        do {
+            let nowData = try await api.data("/api/tv/now")
+            try Task.checkCancellation()
+            payload = try JSONDecoder().decode(CortexTVNow.self, from: nowData)
+            error = nil
+            needsLogin = false
+            if let guideData = try? await api.data("/api/tv/epg"),
+               let decodedGuide = try? JSONDecoder().decode(CortexTVGuide.self, from: guideData) {
+                guide = decodedGuide.guide ?? []
+            }
+        } catch is CancellationError {
+        } catch {
+            if !Task.isCancelled {
+                needsLogin = (error as? HTTPStatusFailure)?.status == 401
+                if payload == nil { self.error = error.localizedDescription }
+            }
+        }
+    }
+
+    private func play(_ item: CortexTVItem) {
+        opening = true
+        playError = nil
+        Task {
+            defer { opening = false }
+            do {
+                route = try await CortexTVRoute.make(catalog: catalog, item: item)
+            } catch is CancellationError {
+            } catch {
+                if !Task.isCancelled { playError = error.localizedDescription }
+            }
+        }
+    }
+
+    private func coverURL(_ item: CortexTVItem) -> URL? {
+        guard let cover = item.cover, !cover.isEmpty else { return nil }
+        return URL(string: cover)
+    }
+
+    private func clock(_ ms: Double) -> String {
+        Self.timeFormatter.string(from: Date(timeIntervalSince1970: ms / 1000))
+    }
+
+    private func kindLabel(_ item: CortexTVItem) -> String {
+        if item.isMovie == true {
+            return AppLanguage.text(en: "Movie", hu: "Film")
+        }
+        return AppLanguage.text(en: "Episode \(item.ep)", hu: "Epizód \(item.ep)")
+    }
+
+    private func progressFraction(_ item: CortexTVItem) -> CGFloat {
+        guard item.dur > 0 else { return 0 }
+        let elapsed = tick.timeIntervalSince1970 - item.startedAt / 1000
+        return CGFloat(min(1, max(0, elapsed / item.dur)))
+    }
+
+    private func remainingText(_ item: CortexTVItem) -> String {
+        let seconds = max(0, Int(item.endsAt / 1000 - tick.timeIntervalSince1970))
+        let hours = seconds / 3600
+        let minutes = (seconds % 3600) / 60
+        let secs = seconds % 60
+        let value = hours > 0
+            ? String(format: "%d:%02d:%02d", hours, minutes, secs)
+            : String(format: "%02d:%02d", minutes, secs)
+        return AppLanguage.text(en: "Remaining: ", hu: "Hátra: ") + value
+    }
+}
