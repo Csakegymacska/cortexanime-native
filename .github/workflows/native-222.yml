@@ -1,0 +1,55 @@
+name: CortexAnime native 2.2.2 build
+on:
+  push:
+    branches: ['codemagic-ios26-220']
+    paths: ['cortex_anime_native/**', '.github/workflows/native-222.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cortexanime-native-222
+  cancel-in-progress: false
+
+jobs:
+  native:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: cortex_anime_native
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select stable Apple toolchain (iOS 26 SDK required)
+        run: |
+          set -euo pipefail
+          XCODE=$(find /Applications -maxdepth 1 -type d -name 'Xcode*.app' | grep -vi beta | sort -V | tail -1)
+          test -n "$XCODE"
+          sudo xcode-select --switch "$XCODE/Contents/Developer"
+          xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK: $SDK"
+          test "${SDK%%.*}" -ge 26
+          if ! command -v xcodegen >/dev/null; then HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen; fi
+          xcodegen generate --spec project.yml
+      - name: Archive unsigned device IPA and verify binaries
+        run: |
+          set -o pipefail
+          bash Build/archive-native.sh 2>&1 | tail -600
+      - name: Surface compile errors
+        if: failure()
+        run: grep -nE "error:" cortex_anime_native/artifacts/archive.log | head -40 || true
+      - name: Upload IPA artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CortexAnimeNative-222
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            cortex_anime_native/artifacts/CortexAnimeNative-UNSIGNED.ipa
+            cortex_anime_native/artifacts/ipa-verification.json
+            cortex_anime_native/artifacts/device-binary.txt
+            cortex_anime_native/artifacts/archive.log

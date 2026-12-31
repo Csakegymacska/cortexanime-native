@@ -1,0 +1,32 @@
+workflows:
+  ios26-validation:
+    name: CortexAnime 2.2.0 — iOS 26 validation only
+    instance_type: mac_mini_m2
+    max_build_duration: 20
+    environment:
+      xcode: latest
+    scripts:
+      - name: Check actual Apple toolchain
+        script: |
+          set -euo pipefail
+          xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          test "${SDK%%.*}" -ge 26
+          test "$(uname -m)" = arm64
+          git rev-parse HEAD
+      - name: Generate native Xcode project
+        script: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          cd cortex_anime_native
+          xcodegen generate
+      - name: Archive unsigned device app and verify both iOS 26 binaries
+        script: |
+          set -euo pipefail
+          cd cortex_anime_native
+          bash Build/archive-native.sh
+    artifacts:
+      - cortex_anime_native/artifacts/CortexAnimeNative-UNSIGNED.ipa
+      - cortex_anime_native/artifacts/ipa-verification.json
+      - cortex_anime_native/artifacts/device-binary.txt
+      - cortex_anime_native/artifacts/archive.log
