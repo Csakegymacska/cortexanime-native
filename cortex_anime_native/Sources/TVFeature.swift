@@ -19,6 +19,26 @@ struct CortexTVItem: Decodable, Identifiable {
     let endsAt: Double
     let offset: Double?
     var id: String { "\(aid).\(ep).\(Int(startedAt))" }
+
+    // 6.5.2: a szerver az aid-et szövegként ("202079") vagy számként
+    // (202079) is küldheti — mindkettőt elfogadjuk, hogy a TV fül
+    // dekódolása ne törjön el a formátumtól.
+    private enum CodingKeys: String, CodingKey { case aid, ep, title, type, isMovie, dur, cover, startedAt, endsAt, offset }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let n = try? c.decode(Int.self, forKey: .aid) { aid = n }
+        else if let s = try? c.decode(String.self, forKey: .aid) { aid = Int(s) ?? 0 }
+        else { aid = 0 }
+        ep = (try? c.decode(Int.self, forKey: .ep)) ?? 1
+        title = (try? c.decode(String.self, forKey: .title)) ?? ""
+        type = try? c.decode(String.self, forKey: .type)
+        isMovie = try? c.decode(Bool.self, forKey: .isMovie)
+        dur = (try? c.decode(Double.self, forKey: .dur)) ?? 0
+        cover = try? c.decode(String.self, forKey: .cover)
+        startedAt = (try? c.decode(Double.self, forKey: .startedAt)) ?? 0
+        endsAt = (try? c.decode(Double.self, forKey: .endsAt)) ?? 0
+        offset = try? c.decode(Double.self, forKey: .offset)
+    }
 }
 
 struct CortexTVNow: Decodable {
