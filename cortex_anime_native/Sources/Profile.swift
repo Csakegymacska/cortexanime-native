@@ -35,7 +35,8 @@ struct NativeProfile: View {
                                episodes: store.episodesCompleted,
                                badges: ProfileBadge.all.filter { store.badgesEarned.contains($0.id) },
                                signedIn: api.signedIn,
-                               onSignIn: { login = true })
+                               onSignIn: { login = true },
+                               dcDecoration: api.user?.dcDecoration)
                     .padding(.bottom, 30)
 
                     if !studio.hideStats {

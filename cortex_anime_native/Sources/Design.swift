@@ -20,6 +20,22 @@ struct AnimeArtwork: View {
         }.accessibilityHidden(true)
     }
 }
+/// Remote animated image (GIF): frame-by-frame decode so Discord avatar and
+/// banner GIFs actually move instead of showing the first frame.
+struct AnimatedRemoteImage: View {
+    let url: URL
+    @State private var data: Data?
+    var body: some View {
+        ZStack {
+            if let data {
+                AnimatedImage(data: data)
+            }
+        }
+        .task(id: url) {
+            data = try? await URLSession.shared.data(from: url).0
+        }
+    }
+}
 struct CortexHeader: View {
     @ObservedObject private var appearancePaletteRevision = CortexPaletteStore.shared
     var body: some View {

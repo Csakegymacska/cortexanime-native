@@ -12,6 +12,8 @@ struct NativeUser: Identifiable, Codable, Equatable {
     var banner: String?
     var status: String?
     var accent: String?
+    /// 6.2.0: Discordról szinkronizált avatar-dekoráció URL (külön mező, nem a site preset).
+    var dcDecoration: String?
     /// 1.0.1: a fiókhoz kötött kreditegyenleg (a szerver `users.credits` oszlopa).
     var credits: Int
     init?(_ row: [String: Any]) {
@@ -20,6 +22,7 @@ struct NativeUser: Identifiable, Codable, Equatable {
         avatar = row["avatar"] as? String; decoration = row["decoration"] as? String
         banner = row["banner"] as? String
         status = row["status"] as? String; accent = row["accent"] as? String
+        dcDecoration = row["dc_decoration"] as? String
         credits = (row["credits"] as? Int) ?? Int(row["credits"] as? Double ?? 0)
     }
 }

@@ -1250,7 +1250,8 @@ struct NativePublicProfile: View {
                                 bio: user.bio,
                                 decoration: user.decoration ?? "none",
                                 accent: ProfileAccent.color(user.accent),
-                                friends: count)
+                                friends: count,
+                                dcDecoration: user.dcDecoration)
                     if api.signedIn && api.user?.id != id {
                         HStack(spacing: 10) {
                             Button(friendLabel) { Task { await add() } }

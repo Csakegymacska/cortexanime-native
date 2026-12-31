@@ -61,7 +61,11 @@ struct ProfileBanner: View {
                         .overlay(alignment: .topTrailing) { sparkleField }
                 }
             } else if let url = Anime.imageURL(raw) {
-                AnimeArtwork(url: url)
+                if url.pathExtension.lowercased() == "gif" {
+                    AnimatedRemoteImage(url: url)
+                } else {
+                    AnimeArtwork(url: url)
+                }
             } else {
                 LinearGradient(colors: [Color.cortexPurple.opacity(0.55), Color.cortexPanel],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -111,12 +115,13 @@ struct ProfileCard: View {
     let decoration: String
     let accent: Color
     var friends: Int? = nil
+    var dcDecoration: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ProfileBanner(raw: banner, height: 108)
                 .overlay(alignment: .bottomLeading) {
-                    NativeAvatar(raw: avatar, decoration: decoration)
+                    NativeAvatar(raw: avatar, decoration: decoration, dcDecoration: dcDecoration)
                         .frame(width: 74, height: 74)
                         .padding(.leading, 14)
                         .offset(y: 34)
@@ -177,7 +182,8 @@ struct NativeProfileStudio: View {
                             status: trimmedStatus,
                             bio: bio,
                             decoration: decoration,
-                            accent: accentColor)
+                            accent: accentColor,
+                            dcDecoration: api.user?.dcDecoration)
 
                 section("Status") {
                     TextField("What are you up to?", text: $status, axis: .vertical)

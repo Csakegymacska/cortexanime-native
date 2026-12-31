@@ -351,6 +351,7 @@ struct Studio8Avatar: View {
     let progress: Double
     let accent: Color
     let size: CGFloat
+    var dcDecoration: String? = nil
 
     var body: some View {
         ZStack {
@@ -370,6 +371,14 @@ struct Studio8Avatar: View {
                 }
             }
             AvatarRing8View(ring: ring, accent: accent, size: size)
+            if let dcDecoration, let dcURL = Anime.imageURL(dcDecoration) {
+                AsyncImage(url: dcURL) { phase in
+                    if let dcImage = phase.image { dcImage.resizable().scaledToFit() }
+                    else { EmptyView() }
+                }
+                .frame(width: size * 1.22, height: size * 1.22)
+                .allowsHitTesting(false)
+            }
         }
         .frame(width: size + 20, height: size + 20)
     }
@@ -400,6 +409,7 @@ struct ProfileHeader8: View {
     let badges: [ProfileBadge]
     let signedIn: Bool
     var onSignIn: () -> Void = {}
+    var dcDecoration: String? = nil
 
     @ObservedObject private var studio = Studio8.shared
     @ObservedObject private var store = CreditStore.shared
@@ -465,7 +475,7 @@ struct ProfileHeader8: View {
 
                 Studio8Avatar(raw: avatar, decoration: store.equipped == "none" ? "none" : store.equipped,
                               shape: studio.shape, ring: studio.ring, levelRing: studio.levelRing,
-                              progress: progress, accent: accent, size: studio.layout.avatarSize)
+                              progress: progress, accent: accent, size: studio.layout.avatarSize, dcDecoration: dcDecoration)
                     .overlay(alignment: .bottomTrailing) {
                         Text("Level \(level)")
                             .font(.system(size: 10, weight: .black))
@@ -499,7 +509,7 @@ struct ProfileHeader8: View {
             HStack(alignment: .center, spacing: 14) {
                 Studio8Avatar(raw: avatar, decoration: store.equipped == "none" ? "none" : store.equipped,
                               shape: studio.shape, ring: studio.ring, levelRing: studio.levelRing,
-                              progress: progress, accent: accent, size: studio.layout.avatarSize)
+                              progress: progress, accent: accent, size: studio.layout.avatarSize, dcDecoration: dcDecoration)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(name).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.75)
                     if !studio.tagline.isEmpty {

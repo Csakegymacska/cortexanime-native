@@ -925,6 +925,7 @@ struct NativeAvatar: View {
     let raw: String?
     var decoration = "none"
     var animated = true
+    var dcDecoration: String? = nil
 
     private var image: UIImage? {
         guard let raw, raw.hasPrefix("data:image/"), let comma = raw.firstIndex(of: ","),
@@ -934,7 +935,10 @@ struct NativeAvatar: View {
 
     @ViewBuilder private var avatarImage: some View {
         if let image { Image(uiImage: image).resizable().scaledToFill() }
-        else if let url = Anime.imageURL(raw) { AnimeArtwork(url: url) }
+        else if let url = Anime.imageURL(raw) {
+            if url.pathExtension.lowercased() == "gif" { AnimatedRemoteImage(url: url) }
+            else { AnimeArtwork(url: url) }
+        }
         else {
             Color.cortexPanel.overlay {
                 Image(systemName: "person.fill").font(.system(size: 28, weight: .semibold))
@@ -959,6 +963,14 @@ struct NativeAvatar: View {
                     .frame(width: side * 0.80, height: side * 0.80)
                     .clipShape(Circle())
                     .overlay(Circle().stroke(.white.opacity(0.10), lineWidth: 1))
+                if let dcDecoration, let dcURL = Anime.imageURL(dcDecoration) {
+                    AsyncImage(url: dcURL) { phase in
+                        if let dcImage = phase.image { dcImage.resizable().scaledToFit() }
+                        else { EmptyView() }
+                    }
+                    .frame(width: side * 1.18, height: side * 1.18)
+                    .allowsHitTesting(false)
+                }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
