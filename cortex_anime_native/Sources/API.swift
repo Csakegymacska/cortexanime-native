@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import AuthenticationServices
 
 struct NativeUser: Identifiable, Codable, Equatable {
     var id: Int

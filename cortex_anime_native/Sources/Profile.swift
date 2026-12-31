@@ -333,6 +333,34 @@ struct NativeAuthentication: View {
                     }
                     .padding(.top, 18)
 
+                    Button {
+                        Task { await discordSignIn() }
+                    } label: {
+                        HStack(spacing: 9) {
+                            if discordBusy { ProgressView().tint(.white) }
+                            Image(systemName: "bubble.left.and.bubble.right.fill")
+                            Text(discordBusy ? "Waiting for Discord approval…" : "Sign in with Discord")
+                                .font(.system(size: 15, weight: .black))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(Color(red: 0.345, green: 0.396, blue: 0.949), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(discordBusy)
+                    .accessibilityIdentifier("auth.discord")
+
+                    if discordBusy, let approvalCode = api.discordUserCode {
+                        Text("Approval code: \(approvalCode)")
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .foregroundStyle(Color.cortexText.opacity(0.75))
+                        Text("Enter it at cortanime.eu/login?device=\(approvalCode) if the sheet did not open.")
+                            .font(.caption2)
+                            .foregroundStyle(Color.cortexText.opacity(0.5))
+                            .multilineTextAlignment(.center)
+                    }
+
                     AuthModeSwitch(registering: $registering)
 
                     VStack(spacing: 12) {
@@ -451,6 +479,14 @@ struct NativeAuthentication: View {
         }
         .animation(.easeInOut(duration: 0.22), value: registering)
         .animation(.easeInOut(duration: 0.22), value: verification)
+    }
+
+    private func discordSignIn() async {
+        discordBusy = true; error = nil; defer { discordBusy = false }
+        do {
+            try await api.signInWithDiscord()
+            dismiss()
+        } catch { if !(error is CancellationError), !Task.isCancelled { self.error = error.localizedDescription } }
     }
 
     private func submit() async {
