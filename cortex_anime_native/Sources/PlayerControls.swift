@@ -67,6 +67,10 @@ struct PlayerScreen: View {
     @State private var shownMidAdRoute: UUID?
     @State private var lastLiveSecond = -1
     @State private var liveSwitching = false
+    @State private var showLiveGuide = false
+    @State private var liveGuideItems: [CortexTVItem] = []
+    @State private var liveGuideNow: CortexTVItem?
+    @State private var prefetchStartedFor: UUID?
     @StateObject private var guardWatch = WatchGuard()
     @AppStorage(WatchGuardPolicy.enabledKey) private var guardEnabled = true
     @AppStorage(WatchGuardPolicy.episodeKey) private var guardEpisodes = WatchGuardPolicy.defaultEpisodes
@@ -110,6 +114,7 @@ struct PlayerScreen: View {
             .onReceive(NotificationCenter.default.publisher(for:UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in updateChrome() }
             .sheet(isPresented:$showParty) { NativeWatchParty(party:party) }
             .sheet(isPresented:$showOptions) { playerSettings }
+            .sheet(isPresented: $showLiveGuide) { liveGuideSheet }
             .task(id: playback.route.partyRoom) {
                 guard let room = playback.route.partyRoom, !room.isEmpty else { return }
                 party.configure(api: api, playback: playback)
@@ -118,8 +123,7 @@ struct PlayerScreen: View {
             }
     }
     /// 9.0.0: kulon fuggvenybe emelve, hogy a body kifejezes ne timeoutoljon
-    /// a tipusellenorzesnel (PlayerControls.swift:78 CI hiba). A modifierok
-    /// a GeometryReader-en maradnak, a szemantika valtozatlan.
+    /// a tipusellenorzesnel. A modifierok a GeometryReader-en maradnak.
     private func playerStack900(_ geometry: GeometryProxy) -> some View {
         ZStack {
                 Color.black.ignoresSafeArea()
@@ -129,6 +133,7 @@ struct PlayerScreen: View {
                         PlayerGestureView(
                             toggleChrome: { guardWatch.noteInteraction(); chrome.toggleFromVideo() },
                             seekBy: { delta in
+                                guard !isLiveTV else { return }
                                 guardWatch.noteInteraction()
                                 let step = Int(PlaybackPrefs8.seekStep)
                                 let label = (delta > 0 ? "+" : "-") + String(step)
@@ -137,12 +142,14 @@ struct PlayerScreen: View {
                                 party.control("seek", time: playback.position)
                                 Task { try? await Task.sleep(for: .milliseconds(700)); if flashText == label { flashText = nil } }
                             },
-                            scrubStart: { guardWatch.noteInteraction(); scrubbing = true; scrubAnchor = playback.position },
+                            scrubStart: { guard !isLiveTV else { return }; guardWatch.noteInteraction(); scrubbing = true; scrubAnchor = playback.position },
                             scrubTo: { offset in
+                                guard !isLiveTV else { return }
                                 scrubPreview = min(max(0, scrubAnchor + offset), max(1, playback.duration))
                                 showHUD(.seek(clock(scrubPreview)))
                             },
                             scrubEnd: {
+                                guard !isLiveTV else { return }
                                 guardWatch.noteInteraction()
                                 scrubbing = false
                                 playback.seek(scrubPreview)
@@ -150,7 +157,8 @@ struct PlayerScreen: View {
                                 hudClearTask?.cancel()
                                 hudClearTask = Task { try? await Task.sleep(for: .milliseconds(500)); hudKind = nil }
                             },
-                            hud: { kind in showHUD(kind) }
+                            hud: { kind in showHUD(kind) },
+                            swipeDown: { if isLiveTV, adBreak == nil, !showOptions, !showParty { guardWatch.noteInteraction(); showLiveGuide = true } }
                         )
                     }
                     .accessibilityAddTraits(.isButton).accessibilityAction { guardWatch.noteInteraction();chrome.toggleFromVideo() }
@@ -198,6 +206,7 @@ struct PlayerScreen: View {
         var identifier: String { switch self { case .intro: return "player.skipIntro";case .outro: return "player.skipOutro" } }
     }
     private var skipPrompt: SkipPrompt? {
+        guard !isLiveTV else { return nil }
         guard ![.failed,.ended].contains(playback.phase) else { return nil }
         if showIntro,let end = playback.introEnd { return .intro(end) }
         if showOutro,let end = playback.outroStart { return .outro(end) }
@@ -549,7 +558,7 @@ struct PlayerScreen: View {
     /// The new chrome: time row, custom scrubber, one focal play button, quiet satellites.
     private func controls(compact: Bool) -> some View {
         VStack(spacing: compact ? 6 : 12) {
-            if !compact, playback.route.next != nil {
+            if !compact, playback.route.next != nil, !isLiveTV {
                 PlayerQueueCard(title: playback.route.title,
                                 episodeLabel: playback.route.episodeLabel,
                                 nextLabel: "Episode \(playback.route.episode + 1)",
@@ -559,6 +568,9 @@ struct PlayerScreen: View {
                 .padding(.horizontal, 14)
                 .transition(.opacity)
             }
+            if isLiveTV {
+                liveNextCard(compact: compact)
+            } else {
             VStack(spacing: 8) {
                 PlayerScrubber(value: $scrub, duration: playback.duration, chapters: chapters.map { $0.start }) { editing in
                     scrubbing = editing; updateChrome()
@@ -586,12 +598,18 @@ struct PlayerScreen: View {
                 .foregroundStyle(Color.cortexText.opacity(0.7))
             }
             .padding(.horizontal, 18)
+            }
 
             HStack(alignment: .center) {
                 PlayerCircleButton(systemImage: muted ? "speaker.slash.fill" : "speaker.wave.2.fill", size: 40, label: "Toggle mute", identifier: "player.mute") {
                     guardWatch.noteInteraction(); muted.toggle(); playback.player.isMuted = muted
                 }
                 Spacer(minLength: 4)
+                if isLiveTV {
+                    PlayerCircleButton(systemImage: "list.bullet", size: 46, label: "Programme guide", identifier: "player.liveGuide") {
+                        guardWatch.noteInteraction(); showLiveGuide = true
+                    }
+                } else {
                 PlayerCircleButton(systemImage: "gobackward.10", size: 46, label: "Back \(Int(PlaybackPrefs8.seekStep)) seconds", identifier: "player.back10") {
                     guardWatch.noteInteraction()
                     playback.seek(max(0, playback.position - PlaybackPrefs8.seekStep))
@@ -607,6 +625,7 @@ struct PlayerScreen: View {
                     playback.seek(playback.position + PlaybackPrefs8.seekStep)
                     party.control("seek", time: playback.position)
                 }
+                }
                 Spacer(minLength: 4)
                 PlayerCircleButton(systemImage: "pip", size: 40, disabled: !surface.possible, label: "Picture in Picture", identifier: "player.pip") {
                     surface.toggle()
@@ -618,8 +637,10 @@ struct PlayerScreen: View {
             if !compact {
                 HStack(spacing: 22) {
                     NativeAirPlay().frame(width: 30, height: 26)
+                    if !isLiveTV {
                     PlayerCircleButton(systemImage: "person.2.fill", size: 32, disabled: playback.route.anime == nil || playback.route.url.isFileURL, label: "Watch Party", identifier: "player.party") {
                         guardWatch.noteInteraction(); showParty = true
+                    }
                     }
                     Button {
                         guardWatch.noteInteraction(); showOptions = true
@@ -649,6 +670,151 @@ struct PlayerScreen: View {
                 .allowsHitTesting(false)
         )
     }
+    /// 6.5.5: élő TV mód — a lejátszó nem szünetelhető és nem tekerhető;
+    /// helyette a következő műsor kártyája és a műsorújság látszik.
+    private var isLiveTV: Bool { playback.route.liveStartedAt != nil }
+
+    private static let wallClockFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "hu_HU")
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
+    private func wallClock(_ ms: Double) -> String {
+        Self.wallClockFormatter.string(from: Date(timeIntervalSince1970: ms / 1000))
+    }
+
+    private func startsInText(_ ms: Double) -> String {
+        let mins = Int(max(0, ms / 1000 - Date().timeIntervalSince1970) / 60)
+        if mins < 1 { return AppLanguage.text(en: "starting now", hu: "most indul") }
+        if mins < 60 { return AppLanguage.text(en: "in \(mins) min", hu: "\(mins) perc múlva") }
+        let h = mins / 60
+        let m = mins % 60
+        return AppLanguage.text(en: "in \(h)h \(m)m", hu: "\(h) ó \(m) p múlva")
+    }
+
+    private func tvKindText(_ item: CortexTVItem) -> String {
+        item.isMovie == true
+            ? AppLanguage.text(en: "Movie", hu: "Film")
+            : AppLanguage.text(en: "Episode \(item.ep)", hu: "Epizód \(item.ep)")
+    }
+
+    private func tvCoverURL(_ item: CortexTVItem) -> URL? {
+        guard let cover = item.cover, !cover.isEmpty else { return nil }
+        return URL(string: cover)
+    }
+
+    private func liveNextCard(compact: Bool) -> some View {
+        let next = playback.route.liveNextItem
+        let caption = next.map { "\(AppLanguage.text(en: "UP NEXT", hu: "KÖVETKEZIK")) · \(wallClock($0.startedAt))" }
+            ?? AppLanguage.text(en: "LIVE BROADCAST", hu: "ÉLŐ ADÁS")
+        let subline = next.map { "\(tvKindText($0)) · \(startsInText($0.startedAt))" }
+            ?? (playback.route.liveEndsAt.map { "\(AppLanguage.text(en: "Ends", hu: "Vége")) \(wallClock($0 * 1000))" } ?? "")
+        return HStack(spacing: 12) {
+            if !compact {
+                if let url = next.flatMap({ tvCoverURL($0) }) {
+                    AnimeArtwork(url: url).frame(width: 44, height: 62).clipShape(RoundedRectangle(cornerRadius: 8))
+                } else {
+                    RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.12)).frame(width: 44, height: 62)
+                        .overlay { Image(systemName: "tv.fill").foregroundStyle(.white.opacity(0.7)) }
+                }
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(caption).font(.system(size: 10, weight: .black)).tracking(1.2).foregroundStyle(Color.cortexPurple).lineLimit(1)
+                Text(next?.title ?? AppLanguage.text(en: "Live broadcast continues", hu: "Folytatódik az élő adás"))
+                    .font(.system(size: 14, weight: .bold)).lineLimit(2)
+                if !subline.isEmpty {
+                    Text(subline).font(.caption).foregroundStyle(Color.cortexText.opacity(0.65)).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            if let next {
+                VStack(spacing: 4) {
+                    Image(systemName: "clock").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.cortexText.opacity(0.7))
+                    Text(wallClock(next.startedAt)).font(.caption2.weight(.bold)).monospacedDigit()
+                }
+            }
+        }
+        .padding(12)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.cortexPurple.opacity(0.4)))
+        .padding(.horizontal, 14)
+        .accessibilityIdentifier("player.liveNext")
+    }
+
+    private var nextGuideItemID: String? {
+        liveGuideItems.first(where: { $0.startedAt > (liveGuideNow?.startedAt ?? -1) })?.id
+    }
+
+    private var liveGuideSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if liveGuideItems.isEmpty {
+                        ProgressView().frame(maxWidth: .infinity).padding(.top, 40).tint(.white)
+                    }
+                    ForEach(liveGuideItems) { item in
+                        liveGuideRow(item)
+                    }
+                }
+                .padding(16)
+            }
+            .background(Color.cortexBlack.ignoresSafeArea())
+            .navigationTitle(AppLanguage.text(en: "Programme guide", hu: "Műsorújság"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLanguage.text(en: "Done", hu: "Kész")) { showLiveGuide = false }
+                }
+            }
+            .task {
+                if let data = try? await api.data("/api/tv/epg"),
+                   let decoded = try? JSONDecoder().decode(CortexTVGuide.self, from: data) {
+                    liveGuideItems = decoded.guide ?? []
+                    liveGuideNow = decoded.now
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .tint(Color.cortexPurple)
+        .presentationDetents([.medium, .large])
+        .accessibilityIdentifier("player.liveGuideSheet")
+    }
+
+    private func liveGuideRow(_ item: CortexTVItem) -> some View {
+        let isNow = item.id == liveGuideNow?.id
+        let isNext = !isNow && item.id == nextGuideItemID
+        return HStack(spacing: 12) {
+            AnimeArtwork(url: tvCoverURL(item))
+                .frame(width: 40, height: 58)
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title).font(.system(size: 14, weight: .bold)).lineLimit(2)
+                Text("\(wallClock(item.startedAt)) – \(wallClock(item.endsAt)) · \(tvKindText(item))")
+                    .font(.caption)
+                    .foregroundStyle(Color.cortexText.opacity(0.6))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if isNow {
+                Text("LIVE")
+                    .font(.system(size: 10, weight: .black))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.red, in: Capsule())
+            } else if isNext {
+                Text(AppLanguage.text(en: "Up next", hu: "Következik"))
+                    .font(.caption2.weight(.black))
+                    .foregroundStyle(Color.cortexPurple)
+            }
+        }
+        .padding(12)
+        .background(isNow ? Color.red.opacity(0.14) : Color.cortexPanel, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(isNow ? Color.red.opacity(0.5) : .clear, lineWidth: 1))
+    }
+
     /// 6.5.4: élő TV szinkron — másodpercenként ellenőrzi a driftet a
     /// sugárzás élő pontjához képest, a menetrend végén automatikusan
     /// a következő műsorra lép, filmben félidőben reklámot szúr be.
@@ -666,6 +832,18 @@ struct PlayerScreen: View {
                 liveSwitching = false
             }
             return
+        }
+        // 6.5.6: utolsó 5 percben a következő 2 műsor route-jának
+        // előtöltése a háttérben (cache-elve), hogy a váltás azonnali.
+        if let ends = playback.route.liveEndsAt, ends - nowS <= 300, ends - nowS > 0, prefetchStartedFor != playback.route.id {
+            prefetchStartedFor = playback.route.id
+            Task { @MainActor in
+                if let buildNext = playback.route.next {
+                    if let r2 = try? await buildNext() {
+                        if let buildNext2 = r2.next { _ = try? await buildNext2() }
+                    }
+                }
+            }
         }
         if playback.phase == .playing, let startedAt = playback.route.liveStartedAt {
             let target = playback.route.liveAnchorTarget() ?? (nowS - startedAt)
@@ -876,7 +1054,7 @@ struct PlayerScreen: View {
     private func updateChrome() {
         chrome.update(playing:playback.phase == .playing,scrubbing:scrubbing,settingsOpen:showOptions || guardWatch.asking != nil,partyOpen:showParty,voiceOver:UIAccessibility.isVoiceOverRunning,active:scenePhase == .active)
     }
-    private func toggle() { guardWatch.noteInteraction();if playback.phase == .playing { playback.player.pause();party.control("pause",time:playback.position) } else { playback.player.playImmediately(atRate:rate);party.control("play",time:playback.position) } }
+    private func toggle() { guardWatch.noteInteraction();guard !isLiveTV else { return };if playback.phase == .playing { playback.player.pause();party.control("pause",time:playback.position) } else { playback.player.playImmediately(atRate:rate);party.control("play",time:playback.position) } }
     private func setQuality(_ bitrate: Double,_ size: CGSize) { playback.player.currentItem?.preferredPeakBitRate = bitrate;playback.player.currentItem?.preferredMaximumResolution = size }
     private func clock(_ value: Double) -> String { let safe = value.isFinite ? max(0,Int(value)) : 0;guard safe >= 3600 else { return String(format:"%02d:%02d",safe/60,safe%60) };return String(format:"%d:%02d:%02d",safe/3600,(safe/60)%60,safe%60) }
     private func syncProgress() async { guard let anime = playback.route.anime else { return };do { _ = try await api.json("/api/watchlist/progress",method:"POST",body:["animeId":anime.id,"episode":playback.route.episode,"time":playback.position,"duration":playback.duration,"title":anime.title,"cover":anime.cover?.absoluteString ?? "","completed":playback.phase == .ended]) } catch { if !(error is CancellationError),!Task.isCancelled { saveMessage = "Account progress not synced: "+error.localizedDescription } } }
