@@ -23,6 +23,8 @@ enum WhatsNew {
     /// Beépített tartalék — amíg a manifest nem jön meg, vagy ha az üres.
     static var items: [(symbol: String, title: String, detail: String)] {
         [
+            ("tv.fill", "TV tab tidied up (6.5.3)",
+             "Mobile layout fixes on the TV tab, plus a heads-up card for what's coming next in the last five minutes of the live programme."),
             ("tv.fill", "CortexAnime TV is here",
              "The 24/7 community broadcast joins the app: live programme guide and playback from the live point, in the native player."),
             ("app.badge.fill", "App icon switching fixed",

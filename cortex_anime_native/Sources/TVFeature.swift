@@ -158,6 +158,7 @@ struct NativeTV: View {
                     NativeError(text: errorText) { Task { await load() } }
                 } else if let item = payload?.now {
                     nowCard(item)
+                    if let nx = imminentNext() { nextBanner(nx) }
                     if let next = payload?.next, !next.isEmpty { upNext(next) }
                 }
                 if !guide.isEmpty { guideSection }
@@ -210,9 +211,12 @@ struct NativeTV: View {
                 .background(Color.red, in: Capsule())
             VStack(alignment: .leading, spacing: 2) {
                 Text("CortexAnime TV")
-                    .font(.system(size: 22, weight: .black))
+                    .font(.system(size: 20, weight: .black))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Text(AppLanguage.text(en: "24/7 community live broadcast", hu: "24/7 közösségi élő adás"))
                     .font(.caption)
+                    .lineLimit(1)
                     .foregroundStyle(Color.cortexText.opacity(0.55))
             }
             Spacer()
@@ -223,12 +227,12 @@ struct NativeTV: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 14) {
                 AnimeArtwork(url: coverURL(item))
-                    .frame(width: 92, height: 134)
+                    .frame(width: 76, height: 112)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                 VStack(alignment: .leading, spacing: 6) {
                     SectionHeading(title: AppLanguage.text(en: "Now Playing", hu: "Most megy"))
                     Text(item.title)
-                        .font(.system(size: 19, weight: .black))
+                        .font(.system(size: 17, weight: .black))
                         .lineLimit(3)
                     Text("\(clock(item.startedAt)) – \(clock(item.endsAt))")
                         .font(.caption)
@@ -262,6 +266,41 @@ struct NativeTV: View {
         .background(Color.cortexPanel, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.cortexPurple.opacity(0.35)))
         .accessibilityIdentifier("tv.nowCard")
+    }
+
+    /// 6.5.3: tájékoztató kártya a következő műsorról az élő adás utolsó
+    /// 5 percében. A TV szinkronizált élő adás, ezért nincs Play gomb:
+    /// a következő műsor a menetrend szerinti időben indul mindenkinek.
+    private func nextBanner(_ item: CortexTVItem) -> some View {
+        HStack(spacing: 12) {
+            AnimeArtwork(url: coverURL(item))
+                .frame(width: 46, height: 66)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(AppLanguage.text(en: "Up Next · starts \(clock(item.startedAt))", hu: "Következik · \(clock(item.startedAt)) indul"))
+                    .font(.caption2.weight(.black))
+                    .foregroundStyle(Color.cortexPurple)
+                    .lineLimit(1)
+                Text(item.title)
+                    .font(.subheadline.weight(.bold))
+                    .lineLimit(2)
+                Text(kindLabel(item))
+                    .font(.caption)
+                    .foregroundStyle(Color.cortexText.opacity(0.55))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+        }
+        .padding(12)
+        .background(Color.cortexPanel, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.cortexPurple.opacity(0.35)))
+        .accessibilityIdentifier("tv.nextBanner")
+    }
+
+    private func imminentNext() -> CortexTVItem? {
+        guard let now = payload?.now, let first = payload?.next?.first else { return nil }
+        let remaining = now.endsAt / 1000 - tick.timeIntervalSince1970
+        return (remaining <= 300 && remaining > 0) ? first : nil
     }
 
     private func progressBar(_ item: CortexTVItem) -> some View {
@@ -305,6 +344,7 @@ struct NativeTV: View {
                 Text("\(clock(item.startedAt)) – \(clock(item.endsAt)) · \(kindLabel(item))")
                     .font(.caption)
                     .foregroundStyle(Color.cortexText.opacity(0.55))
+                    .lineLimit(1)
             }
             Spacer()
             if live {
