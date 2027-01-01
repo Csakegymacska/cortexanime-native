@@ -145,6 +145,13 @@ struct PlaybackRoute: Identifiable {
     /// indulás pillanatában ebből számolja újra a lejátszó, így a forrás-
     /// keresési idő alatt sem marad el a pontosság.
     var liveStartedAt: Double? = nil
+    /// 7.0.1: szerver-offset horgony — az élő pozíció innen, monoton eltelt
+    /// idővel (systemUptime) számítva független a készülék faliórájától.
+    var liveAnchorUptime: Double? = nil
+    func liveAnchorTarget() -> Double? {
+        guard let anchor = liveAnchorUptime, let start = startPosition else { return nil }
+        return start + max(0, ProcessInfo.processInfo.systemUptime - anchor)
+    }
     var reload: (@MainActor () async throws -> PlaybackRoute)? = nil
     var next: (@MainActor () async throws -> PlaybackRoute)? = nil
     /// 6.5.4: Community TV élő adás részletei — a menetrend szerinti vége
@@ -255,7 +262,9 @@ struct PlaybackRoute: Identifiable {
                     self.duration = loaded.isFinite && loaded > 0 ? loaded : 0
                     let saved = UserDefaults.standard.double(forKey: "resume." + self.route.key)
                     var liveTarget: Double?
-                    if let startedAt = self.route.liveStartedAt {
+                    if let anchored = self.route.liveAnchorTarget() {
+                        liveTarget = anchored
+                    } else if let startedAt = self.route.liveStartedAt {
                         liveTarget = max(0, Date().timeIntervalSince1970 - startedAt)
                     } else if let startPosition = self.route.startPosition {
                         liveTarget = startPosition

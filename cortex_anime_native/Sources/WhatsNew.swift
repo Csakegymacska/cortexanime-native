@@ -23,6 +23,8 @@ enum WhatsNew {
     /// Beépített tartalék — amíg a manifest nem jön meg, vagy ha az üres.
     static var items: [(symbol: String, title: String, detail: String)] {
         [
+            ("clock.arrow.circlepath", "Live TV now starts at the live point (7.0.1)",
+             "If your phone's clock is off, the TV player could start from the beginning — now it joins the broadcast from the server's position on web and iOS."),
             ("sparkles", "7.0.0 is here — cinematic home",
              "Poster-like hero with a glass info panel, a daily mix shelf, and Time Machine + Smart Queue tiles right on the home screen."),
             ("tv.fill", "Cinema-grade TV tab",

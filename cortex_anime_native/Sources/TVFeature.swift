@@ -139,7 +139,9 @@ enum CortexTVRoute {
         route.liveNextItem = nextItem
         route.liveIsMovie = item.isMovie == true
         route.adBreaks = ads
-        route.startPosition = max(0, Date().timeIntervalSince1970 - item.startedAt / 1000)
+        let joinPos = item.offset.map { max(0, $0) } ?? max(0, Date().timeIntervalSince1970 - item.startedAt / 1000)
+        route.startPosition = joinPos
+        route.liveAnchorUptime = ProcessInfo.processInfo.systemUptime
         route.liveStartedAt = item.startedAt / 1000
         if route.subtitleURL == nil { route.subtitleMessage = "Selected subtitles unavailable. Choose another track in player options." }
         route.reload = { try await make(catalog: catalog, api: api, item: item, nextItem: nextItem, ads: ads) }
@@ -173,6 +175,10 @@ struct NativeTV: View {
     @State private var playError: String?
     @State private var needsLogin = false
     @State private var tick = Date()
+    /// 7.0.1: szerver-offset horgony a fül haladás-kijelzéséhez is.
+    @State private var tvAnchorOffset: Double = 0
+    @State private var tvAnchorUptime: Double = 0
+    @State private var tvAnchorStartedAt: Double = 0
 
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -431,7 +437,12 @@ struct NativeTV: View {
             payload = try JSONDecoder().decode(CortexTVNow.self, from: nowData)
             error = nil
             needsLogin = false
-            if let current = payload?.now { CortexTVLiveStore.save(current) }
+            if let current = payload?.now {
+                CortexTVLiveStore.save(current)
+                tvAnchorOffset = current.offset ?? max(0, Date().timeIntervalSince1970 - current.startedAt / 1000)
+                tvAnchorUptime = ProcessInfo.processInfo.systemUptime
+                tvAnchorStartedAt = current.startedAt
+            }
             if let guideData = try? await api.data("/api/tv/epg"),
                let decodedGuide = try? JSONDecoder().decode(CortexTVGuide.self, from: guideData) {
                 guide = decodedGuide.guide ?? []
@@ -497,12 +508,17 @@ struct NativeTV: View {
 
     private func progressFraction(_ item: CortexTVItem) -> CGFloat {
         guard item.dur > 0 else { return 0 }
-        let elapsed = tick.timeIntervalSince1970 - item.startedAt / 1000
+        let elapsed = (item.startedAt == tvAnchorStartedAt && tvAnchorUptime > 0)
+            ? tvAnchorOffset + max(0, ProcessInfo.processInfo.systemUptime - tvAnchorUptime)
+            : tick.timeIntervalSince1970 - item.startedAt / 1000
         return CGFloat(min(1, max(0, elapsed / item.dur)))
     }
 
     private func remainingText(_ item: CortexTVItem) -> String {
-        let seconds = max(0, Int(item.endsAt / 1000 - tick.timeIntervalSince1970))
+        let elapsedNow = (item.startedAt == tvAnchorStartedAt && tvAnchorUptime > 0)
+            ? tvAnchorOffset + max(0, ProcessInfo.processInfo.systemUptime - tvAnchorUptime)
+            : tick.timeIntervalSince1970 - item.startedAt / 1000
+        let seconds = max(0, Int(item.dur - elapsedNow))
         let hours = seconds / 3600
         let minutes = (seconds % 3600) / 60
         let secs = seconds % 60
