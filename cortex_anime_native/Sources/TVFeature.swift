@@ -122,22 +122,6 @@ enum CortexTVRoute {
         CortexTVAd(id: "house-sponsor", title: "Hirdess a CortexAnime TV-n — szponzori lehetőségek a /sponsors oldalon!", title_en: "Advertise on CortexAnime TV — sponsorship options at /sponsors!", url: "https://cortanime.eu/sponsors", img: nil, active: true),
     ]
 
-    /// 6.5.6: a következő műsorok route-ai előtöltve várnak, hogy a
-    /// váltás azonnali legyen (utolsó 5 percben töltődnek be).
-    private static var routeCache: [String: PlaybackRoute] = [:]
-
-    @MainActor
-    static func cachedRoute(_ id: String) -> PlaybackRoute? {
-        routeCache[id]
-    }
-
-    @MainActor
-    static func storeRoute(_ route: PlaybackRoute, for id: String) {
-        routeCache[id] = route
-        let nowS = Date().timeIntervalSince1970
-        routeCache = routeCache.filter { ($0.value.liveStartedAt ?? 0) > nowS - 3600 }
-    }
-
     @MainActor
     static func make(catalog: CatalogModel, api: APIClient, item: CortexTVItem, nextItem: CortexTVItem?, ads: [CortexTVAd]) async throws -> PlaybackRoute {
         let episode = max(1, item.ep)
@@ -161,17 +145,16 @@ enum CortexTVRoute {
         route.reload = { try await make(catalog: catalog, api: api, item: item, nextItem: nextItem, ads: ads) }
         route.next = {
             let fresh = try JSONDecoder().decode(CortexTVNow.self, from: try await api.data("/api/tv/now"))
-            var candidates = ([fresh.now].compactMap { $0 } + (fresh.next ?? [])).filter { $0.id != item.id }
-            var uniqueIDs: Set<String> = []
-            candidates = candidates.filter { uniqueIDs.insert($0.id).inserted }
-            guard let succ = candidates.first(where: { $0.startedAt >= item.endsAt })
-                ?? candidates.first(where: { $0.startedAt > item.startedAt })
-                ?? candidates.first else { throw AppFailure.message("No next programme available.") }
-            if let hit = CortexTVRoute.cachedRoute(succ.id) { return hit }
-            let succNext = candidates.first(where: { $0.startedAt > succ.startedAt })
-            let built = try await make(catalog: catalog, api: api, item: succ, nextItem: succNext, ads: ads)
-            CortexTVRoute.storeRoute(built, for: succ.id)
-            return built
+            var successor = fresh.next?.first
+            if successor == nil, let fnow = fresh.now, fnow.startedAt != item.startedAt { successor = fnow }
+            guard let succ = successor else { throw AppFailure.message("No next programme available.") }
+            let succNext: CortexTVItem?
+            if let firstNext = fresh.next?.first, succ.id == firstNext.id {
+                succNext = (fresh.next ?? []).dropFirst().first
+            } else {
+                succNext = fresh.next?.first
+            }
+            return try await make(catalog: catalog, api: api, item: succ, nextItem: succNext, ads: ads)
         }
         return route
     }
@@ -254,12 +237,18 @@ struct NativeTV: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Text("LIVE")
-                .font(.system(size: 11, weight: .black))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color.red, in: Capsule())
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 7, height: 7)
+                    .opacity(Int(tick.timeIntervalSince1970) % 2 == 0 ? 1 : 0.35)
+                Text("LIVE")
+                    .font(.system(size: 11, weight: .black))
+                    .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.red, in: Capsule())
             VStack(alignment: .leading, spacing: 2) {
                 Text("CortexAnime TV")
                     .font(.system(size: 20, weight: .black))
@@ -276,34 +265,23 @@ struct NativeTV: View {
 
     private func nowCard(_ item: CortexTVItem) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            ZStack(alignment: .bottomLeading) {
+            HStack(alignment: .top, spacing: 14) {
                 AnimeArtwork(url: coverURL(item))
-                    .frame(height: 190)
-                LinearGradient(colors: [.clear, Color.black.opacity(0.55), Color.black.opacity(0.92)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 190)
+                    .frame(width: 76, height: 112)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Text("LIVE")
-                            .font(.system(size: 10, weight: .black))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.red, in: Capsule())
-                        Text(AppLanguage.text(en: "NOW PLAYING", hu: "MOST MEGY"))
-                            .font(.system(size: 10, weight: .black)).tracking(1.4)
-                            .foregroundStyle(.white.opacity(0.85))
-                    }
+                    SectionHeading(title: AppLanguage.text(en: "Now Playing", hu: "Most megy"))
                     Text(item.title)
-                        .font(.system(size: 21, weight: .black))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                    Text("\(clock(item.startedAt)) – \(clock(item.endsAt)) · \(kindLabel(item))")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.82))
+                        .font(.system(size: 17, weight: .black))
+                        .lineLimit(3)
+                    Text("\(clock(item.startedAt)) – \(clock(item.endsAt))")
+                        .font(.caption)
+                        .foregroundStyle(Color.cortexText.opacity(0.55))
+                    Text(kindLabel(item))
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color.cortexPurple)
                 }
-                .padding(14)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 16))
             progressBar(item)
             HStack(spacing: 8) {
                 Text(remainingText(item))
@@ -324,8 +302,8 @@ struct NativeTV: View {
                     .foregroundStyle(.red)
             }
         }
-        .padding(12)
-        .background(Color.cortexPanel, in: RoundedRectangle(cornerRadius: 20))
+        .padding(16)
+        .background(LinearGradient(colors: [Color.cortexPanel, Color.cortexPanel.opacity(0.65)], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.cortexPurple.opacity(0.35)))
         .accessibilityIdentifier("tv.nowCard")
     }
@@ -346,9 +324,13 @@ struct NativeTV: View {
                 Text(item.title)
                     .font(.subheadline.weight(.bold))
                     .lineLimit(2)
-                Text(startsInText(item).map { "\(kindLabel(item)) · \($0)" } ?? kindLabel(item))
+                Text(kindLabel(item))
                     .font(.caption)
                     .foregroundStyle(Color.cortexText.opacity(0.55))
+                    .lineLimit(1)
+                Text(nextCountdownText(item))
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.cortexPurple)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
@@ -375,21 +357,31 @@ struct NativeTV: View {
                     .frame(width: geometry.size.width * fraction)
             }
         }
-        .frame(height: 6)
+        .frame(height: 5)
     }
 
     private func upNext(_ items: [CortexTVItem]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeading(title: AppLanguage.text(en: "Up Next", hu: "Következik"))
-            ForEach(items) { item in itemRow(item, live: false) }
+            ForEach(items) { item in
+                NavigationLink { NativeLinkedDetail(id: item.aid) } label: {
+                    itemRow(item, live: false)
+                }.buttonStyle(.plain)
+            }
         }
     }
 
     private var guideSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeading(title: AppLanguage.text(en: "Programme guide", hu: "Műsorújság"))
+            HStack(spacing: 8) {
+                SectionHeading(title: AppLanguage.text(en: "Programme guide", hu: "Műsorújság"))
+                Spacer()
+                Pill(text: "\(guide.count)")
+            }
             ForEach(guide) { item in
-                itemRow(item, live: item.id == payload?.now?.id)
+                NavigationLink { NativeLinkedDetail(id: item.aid) } label: {
+                    itemRow(item, live: item.id == payload?.now?.id)
+                }.buttonStyle(.plain)
             }
         }
     }
@@ -407,6 +399,13 @@ struct NativeTV: View {
                     .font(.caption)
                     .foregroundStyle(Color.cortexText.opacity(0.55))
                     .lineLimit(1)
+                if live {
+                    progressBar(item)
+                    Text(remainingText(item))
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color.cortexPurple)
+                        .lineLimit(1)
+                }
             }
             Spacer()
             if live {
@@ -416,18 +415,10 @@ struct NativeTV: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(Color.red, in: Capsule())
-            } else if let rel = startsInText(item) {
-                Text(rel)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Color.cortexPurple)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.cortexPurple.opacity(0.16), in: Capsule())
-                    .lineLimit(1)
             }
         }
         .padding(12)
-        .background(live ? Color.red.opacity(0.13) : Color.cortexPanel, in: RoundedRectangle(cornerRadius: 16))
+        .background(Color.cortexPanel, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(live ? Color.red.opacity(0.5) : .clear, lineWidth: 1))
     }
 
@@ -494,24 +485,20 @@ struct NativeTV: View {
         return AppLanguage.text(en: "Episode \(item.ep)", hu: "Epizód \(item.ep)")
     }
 
+    /// 7.0.0: „x perc múlva indul" visszaszámláló a következő műsorhoz.
+    private func nextCountdownText(_ item: CortexTVItem) -> String {
+        let seconds = max(0, Int(item.startedAt / 1000 - tick.timeIntervalSince1970))
+        if seconds < 60 { return AppLanguage.text(en: "Starts in under a minute", hu: "Egy percen belül indul") }
+        let mins = seconds / 60
+        if mins < 60 { return AppLanguage.text(en: "Starts in \(mins) min", hu: "\(mins) perc múlva indul") }
+        let hours = mins / 60
+        return AppLanguage.text(en: "Starts in \(hours) h \(mins % 60) min", hu: "\(hours) óra \(mins % 60) perc múlva indul")
+    }
+
     private func progressFraction(_ item: CortexTVItem) -> CGFloat {
         guard item.dur > 0 else { return 0 }
         let elapsed = tick.timeIntervalSince1970 - item.startedAt / 1000
         return CGFloat(min(1, max(0, elapsed / item.dur)))
-    }
-
-    private func startsInText(_ item: CortexTVItem) -> String? {
-        let nowS = tick.timeIntervalSince1970
-        let startS = item.startedAt / 1000
-        let endS = item.endsAt / 1000
-        if nowS >= endS { return nil }
-        if nowS >= startS { return AppLanguage.text(en: "On now", hu: "Most megy") }
-        let mins = Int((startS - nowS) / 60)
-        if mins < 1 { return AppLanguage.text(en: "starting now", hu: "most indul") }
-        if mins < 60 { return AppLanguage.text(en: "in \(mins) min", hu: "\(mins) perc múlva") }
-        let h = mins / 60
-        let m = mins % 60
-        return AppLanguage.text(en: "in \(h)h \(m)m", hu: "\(h) ó \(m) p múlva")
     }
 
     private func remainingText(_ item: CortexTVItem) -> String {

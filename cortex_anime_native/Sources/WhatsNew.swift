@@ -23,10 +23,12 @@ enum WhatsNew {
     /// Beépített tartalék — amíg a manifest nem jön meg, vagy ha az üres.
     static var items: [(symbol: String, title: String, detail: String)] {
         [
-            ("tv.fill", "TV switches without waiting (6.5.6)",
-             "The next two programmes preload during the last five minutes, so rolling into the next item is instant — no loading spinner at the switch."),
-            ("tv.fill", "TV player, cleaned up (6.5.5)",
-             "Live TV has no pause or seeking anymore — instead it shows what's coming next, and swiping down in the player opens the programme guide."),
+            ("sparkles", "7.0.0 is here — cinematic home",
+             "Poster-like hero with a glass info panel, a daily mix shelf, and Time Machine + Smart Queue tiles right on the home screen."),
+            ("tv.fill", "Cinema-grade TV tab",
+             "Guide rows now show live progress and remaining time, programme rows open the title page, and covers load for every show."),
+            ("photo.on.rectangle.angled", "What's New, redesigned",
+             "This sheet gets a poster header and glass cards that glide in — easier to skim after an update."),
             ("tv.fill", "Live TV now stays live (6.5.4)",
              "The TV player resyncs to the broadcast, rolls into the next programme by itself at the end, and shows the sponsor breaks like the website."),
             ("tv.fill", "TV tab tidied up (6.5.3)",
@@ -92,6 +94,7 @@ struct WhatsNewView: View {
     @ObservedObject private var appearancePaletteRevision = CortexPaletteStore.shared
     var onDone: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Előbb a beépített tartalék látszik, majd ha megérkezik a manifest, a
     /// kártyák a friss kiadási jegyzetekre váltanak.
     @State private var liveItems: [(symbol: String, title: String, detail: String)] = WhatsNew.items
@@ -101,25 +104,10 @@ struct WhatsNewView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(AppLanguage.text(en:"Version \(WhatsNew.version)",hu:"\(WhatsNew.version) verzió")).font(.caption.bold()).tracking(1.1)
-                            .foregroundStyle(Color.cortexPurple)
-                        Text(AppLanguage.tr("What's new")).font(.system(size: 30, weight: .black))
-                    }
-                    ForEach(Array(liveItems.enumerated()), id: \.offset) { _, item in
-                        HStack(alignment: .top, spacing: 13) {
-                            Image(systemName: item.symbol)
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(Color.cortexPurple)
-                                .frame(width: 34, height: 34)
-                                .background(Color.cortexPurple.opacity(0.14),
-                                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(item.title).font(.subheadline.bold())
-                                if !item.detail.isEmpty {
-                                    Text(item.detail).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
+                    posterHeader
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(Array(liveItems.enumerated()), id: \.offset) { index, item in
+                            WhatsNewCard70(item: item, index: index, reduceMotion: reduceMotion)
                         }
                     }
                     Button {
@@ -130,10 +118,11 @@ struct WhatsNewView: View {
                         Text(AppLanguage.tr("Continue"))
                             .font(.headline)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 13)
-                            .background(Color.cortexPurple, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .padding(.vertical, 14)
+                            .background(LinearGradient(colors: [Color.cortexPurple, Color.cyan], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .foregroundStyle(.white)
                     }
-                    .padding(.top, 8)
+                    .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
@@ -141,6 +130,41 @@ struct WhatsNewView: View {
             .background(Color.cortexBlack)
             .task { await loadNotes() }
         }
+    }
+
+    /// 7.0.0: poszter-fejléc — nagy, halvány verziószám-vízjel a gradiensen.
+    private var posterHeader: some View {
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(colors: [Color.cortexPurple.opacity(0.85), Color.cortexPurple.opacity(0.35), Color.cortexBlack], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Text(WhatsNew.version)
+                .font(.system(size: 96, weight: .black))
+                .foregroundStyle(.white.opacity(0.14))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, 6)
+                .padding(.bottom, 2)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(AppLanguage.text(en: "Version \(WhatsNew.version)", hu: "\(WhatsNew.version) verzió"))
+                    .font(.caption.bold())
+                    .tracking(1.2)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(.ultraThinMaterial, in: Capsule())
+                Text(AppLanguage.tr("What's new"))
+                    .font(.system(size: 32, weight: .black))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+                Text(AppLanguage.text(en: "Everything that changed in this update, in one place.", hu: "Minden változás ebben a frissítésben, egy helyen."))
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            .padding(18)
+        }
+        .frame(maxWidth: .infinity, minHeight: 168)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.14), lineWidth: 1))
     }
 
     private func loadNotes() async {
@@ -155,6 +179,42 @@ struct WhatsNewView: View {
         if !parsed.isEmpty {
             liveItems = parsed
             fromServer = true
+        }
+    }
+}
+
+/// 7.0.0: üveghatású újdonság-kártya, finom lépcsőzetes belépő animációval.
+private struct WhatsNewCard70: View {
+    let item: (symbol: String, title: String, detail: String)
+    let index: Int
+    let reduceMotion: Bool
+    @State private var shown = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 13) {
+            Image(systemName: item.symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(LinearGradient(colors: [Color.cortexPurple, Color.cyan], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title).font(.subheadline.bold())
+                if !item.detail.isEmpty {
+                    Text(item.detail).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(LinearGradient(colors: [Color.white.opacity(0.08), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white.opacity(0.09), lineWidth: 1))
+        .opacity(shown || reduceMotion ? 1 : 0)
+        .offset(y: shown || reduceMotion ? 0 : 14)
+        .onAppear {
+            guard !reduceMotion else { shown = true; return }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.85).delay(Double(index) * 0.06)) {
+                shown = true
+            }
         }
     }
 }

@@ -28,6 +28,7 @@ struct NativeHome: View {
                     NativeHero(anime:anime,slide:$slide,count:min(6,catalog.trending.count),interacting:$heroInteracting)
                 } else if catalog.loading { ProgressView("Loading current anime…").frame(maxWidth:.infinity,minHeight:320) }
                 if let error = catalog.error { NativeError(text:error) { Task { await catalog.load() } } }
+                dailyMixShelf
                 orderedShelves
                 genreLinks
                 SurpriseMe8Button()
@@ -44,6 +45,44 @@ struct NativeHome: View {
             .task { await releases.load();await subtitles.load() }
             .task(id:catalog.trending.count) { slide = min(slide,max(0,min(6,catalog.trending.count)-1));guard catalog.trending.count > 1 else { return };while !Task.isCancelled { do { try await Task.sleep(for:.seconds(10)) } catch { return };if !heroInteracting { slide = (slide+1)%min(6,catalog.trending.count) } } }
     }
+    /// 7.0.0: napi keverék — determinisztikus napi válogatás a trendekből és a szezonból.
+    private var dailyMix: [Anime] {
+        let pool = Array((catalog.trending + catalog.seasonal).prefix(24))
+        guard pool.count > 6 else { return [] }
+        let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
+        var seed = UInt64(max(0, day)) &* 2654435761 &+ 97
+        var arr = pool
+        for i in stride(from: arr.count - 1, through: 1, by: -1) {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            let j = Int((seed >> 33) % UInt64(i + 1))
+            arr.swapAt(i, j)
+        }
+        return Array(arr.prefix(12))
+    }
+
+    private var dailyMixShelf: some View {
+        Group {
+            if !dailyMix.isEmpty {
+                VStack(alignment: .leading, spacing: 13) {
+                    HStack { SectionHeading(title: AppLanguage.text(en: "Daily mix", hu: "Napi keverék")); Pill(text: AppLanguage.text(en: "Refreshes daily", hu: "Naponta újul")) }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 12) {
+                            ForEach(Array(dailyMix.enumerated()), id: \.offset) { _, anime in
+                                NavigationLink { NativeDetail(seed: anime) } label: {
+                                    VStack(alignment: .leading, spacing: 7) {
+                                        AnimeArtwork(url: anime.cover).frame(width: 118, height: 172).clipShape(RoundedRectangle(cornerRadius: 16))
+                                        Text(anime.title).font(.system(size: 12, weight: .bold)).lineLimit(2).frame(width: 118, alignment: .leading)
+                                    }.foregroundStyle(Color.cortexText)
+                                }.buttonStyle(.plain)
+                                .cortexShelfTilt()
+                            }
+                        }.scrollTargetLayout()
+                    }.scrollTargetBehavior(.viewAligned)
+                }
+            }
+        }
+    }
+
     /// 8.0: the shelves are rendered from the user's own order (Profile → Home layout).
     @ViewBuilder private var orderedShelves: some View {
         ForEach(home8.order) { section in
@@ -111,6 +150,24 @@ struct NativeHome: View {
                 .padding(11).frame(maxWidth:.infinity,minHeight:52)
                 .background(Color.cortexPanel,in:RoundedRectangle(cornerRadius:15))
             }.cortexPress3D().accessibilityIdentifier("home.subradar")
+            NavigationLink { TimeMachine15View() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName:"clock.arrow.circlepath").foregroundStyle(Color.cortexPurple)
+                    VStack(alignment:.leading,spacing:1) { Text("Time machine").font(.caption.bold());Text("Watch history, replayed").font(.system(size:9)).foregroundStyle(Color.cortexText.opacity(0.45)) }
+                    Spacer(minLength:0)
+                }
+                .padding(11).frame(maxWidth:.infinity,minHeight:52)
+                .background(Color.cortexPanel,in:RoundedRectangle(cornerRadius:15))
+            }.cortexPress3D().accessibilityIdentifier("home.timemachine")
+            NavigationLink { SmartQueue15View() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName:"list.bullet.rectangle").foregroundStyle(Color.cortexPurple)
+                    VStack(alignment:.leading,spacing:1) { Text("Smart queue").font(.caption.bold());Text("Up next, sorted").font(.system(size:9)).foregroundStyle(Color.cortexText.opacity(0.45)) }
+                    Spacer(minLength:0)
+                }
+                .padding(11).frame(maxWidth:.infinity,minHeight:52)
+                .background(Color.cortexPanel,in:RoundedRectangle(cornerRadius:15))
+            }.cortexPress3D().accessibilityIdentifier("home.smartqueue")
         }.foregroundStyle(Color.cortexText)
     }
 
@@ -208,6 +265,8 @@ struct NativeHero: View {
             // Depth layer: the poster and its gradient move, the type above them stays flat.
             ZStack(alignment:.bottomLeading) {
                 AnimeArtwork(url:anime.banner ?? anime.cover)
+                    .id(anime.id)
+                    .transition(.opacity)
                     .scaleEffect(1.04)
                     .rotation3DEffect(.degrees(tiltDegrees),axis:(x:0,y:1,z:0),perspective:0.3)
                     .offset(x:horizontalDrag*0.10)
@@ -215,16 +274,17 @@ struct NativeHero: View {
                     .rotation3DEffect(.degrees(tiltDegrees*0.35),axis:(x:0,y:1,z:0),perspective:0.3)
             }
             VStack(alignment:.leading,spacing:12) {
-                HStack(spacing:6) { Pill(text:"CORTEX SPOTLIGHT");if let score = anime.score { Pill(text:String(format:"%.1f",score),color:.yellow) };if let year = anime.year { Pill(text:String(year),color:.white) } }
+                HStack(spacing:6) { Pill(text:"CORTEX SPOTLIGHT");if let score = anime.score { Pill(text:String(format:"%.1f",score),color:.yellow) };if let year = anime.year { Pill(text:String(year),color:.white) };if let fmt = anime.format { Pill(text:fmt,color:.cyan) } }
                 Text(anime.title).font(.system(size:27,weight:.black)).lineLimit(3).accessibilityIdentifier("home.hero.title")
                 Text(anime.plainSynopsis).font(.system(size:12)).lineLimit(2).foregroundStyle(Color.cortexText.opacity(0.75))
                 HStack(spacing:10) {
-                    NavigationLink { NativeDetail(seed:anime) } label: { Label("WATCH NOW",systemImage:"play.fill").font(.system(size:12,weight:.black)).frame(minWidth:142,minHeight:46).background(.white,in:Capsule()).foregroundStyle(.black) }.buttonStyle(.plain).accessibilityIdentifier("home.watch")
+                    NavigationLink { NativeDetail(seed:anime) } label: { Label("WATCH NOW",systemImage:"play.fill").font(.system(size:12,weight:.black)).frame(minWidth:142,minHeight:46).background(LinearGradient(colors:[Color.cortexPurple,.cyan],startPoint:.leading,endPoint:.trailing),in:Capsule()).foregroundStyle(.white) }.buttonStyle(.plain).accessibilityIdentifier("home.watch")
                     NavigationLink { NativeDetail(seed:anime) } label: { Label("DETAILS",systemImage:"info.circle").font(.system(size:11,weight:.bold)).frame(minWidth:100,minHeight:46).overlay(Capsule().stroke(.white.opacity(0.25),lineWidth:1)) }.buttonStyle(.plain)
                 }
-                HStack(spacing:5) { ForEach(0..<max(1,count),id:\.self) { index in Capsule().fill(index == slide ? Color.cortexPurple : Color.white.opacity(0.25)).frame(width:index == slide ? 23 : 7,height:3) } }
-            }.padding(20).offset(x:horizontalDrag*0.03)
+                HStack(spacing:5) { ForEach(0..<max(1,count),id:\.self) { index in Capsule().fill(index == slide ? Color.cortexPurple : Color.white.opacity(0.25)).frame(width:index == slide ? 23 : 7,height:3) } }.animation(reduceMotion ? nil : .spring(response:0.35,dampingFraction:0.8),value:slide)
+            }.padding(20).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:18)).overlay(RoundedRectangle(cornerRadius:18).stroke(.white.opacity(0.14),lineWidth:1)).padding(14).offset(x:horizontalDrag*0.03)
         }.frame(height:heroHeight).clipShape(RoundedRectangle(cornerRadius:25))
+            .animation(reduceMotion ? nil : .easeInOut(duration:0.45),value:anime.id)
             .overlay(RoundedRectangle(cornerRadius:25).stroke(.white.opacity(0.1),lineWidth:1))
             .shadow(color:.black.opacity(0.30+pull*0.25),radius:16+CGFloat(pull)*14,y:10+CGFloat(pull)*6)
             .overlay(alignment:.topTrailing) { HStack(spacing:6) { Button { slide = (slide-1+max(1,count))%max(1,count) } label: { Image(systemName:"chevron.left").frame(width:44,height:44) };Button { slide = (slide+1)%max(1,count) } label: { Image(systemName:"chevron.right").frame(width:44,height:44) } }.background(.black.opacity(0.45),in:Capsule()).padding(12) }
