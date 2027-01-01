@@ -55,6 +55,19 @@ struct CortexTVGuide: Decodable {
     let guide: [CortexTVItem]?
 }
 
+struct CortexTVAd: Decodable {
+    let id: String?
+    let title: String?
+    let title_en: String?
+    let url: String?
+    let img: String?
+    let active: Bool?
+}
+
+struct CortexTVAds: Decodable {
+    let ads: [CortexTVAd]?
+}
+
 struct CortexTVLiveStamp: Codable {
     let aid: Int
     let ep: Int
@@ -102,10 +115,15 @@ enum CortexTVLiveStore {
 enum CortexTVRoute {
     /// Élő útvonal építése: a normál katalógus-feloldást használja (HU felirat,
     /// forrásfrissítés), de a kulcs és a cím a TV-műsoré, a lejátszó pedig az
-    /// élő pozícióból indul. Nincs automatikus következő epizód: a műsorrendet
-    /// a szerver adja.
+    /// élő pozícióból indul. 6.5.4: élő szinkron, automatikus következő
+    /// műsor (friss /api/tv/now alapján) és szponzor-reklámok a route-on.
+    static let houseAds: [CortexTVAd] = [
+        CortexTVAd(id: "house-plus", title: "CortexAnime Premium — támogasd az oldal működését!", title_en: "CortexAnime Premium — support the site's operation!", url: "https://cortanime.eu/plus", img: nil, active: true),
+        CortexTVAd(id: "house-sponsor", title: "Hirdess a CortexAnime TV-n — szponzori lehetőségek a /sponsors oldalon!", title_en: "Advertise on CortexAnime TV — sponsorship options at /sponsors!", url: "https://cortanime.eu/sponsors", img: nil, active: true),
+    ]
+
     @MainActor
-    static func make(catalog: CatalogModel, item: CortexTVItem) async throws -> PlaybackRoute {
+    static func make(catalog: CatalogModel, api: APIClient, item: CortexTVItem, nextItem: CortexTVItem?, ads: [CortexTVAd]) async throws -> PlaybackRoute {
         let episode = max(1, item.ep)
         let anime = try await catalog.detail(item.aid)
         let info = try await catalog.resolve(anime, episode: episode, language: "hun")
@@ -117,11 +135,27 @@ enum CortexTVRoute {
         route.language = "hun"
         route.info = info
         route.episodeLabel = item.isMovie == true ? "CortexAnime TV · Movie" : "CortexAnime TV · Episode \(episode)"
-        route.next = nil
+        route.liveEndsAt = item.endsAt > 0 ? item.endsAt / 1000 : nil
+        route.liveNextItem = nextItem
+        route.liveIsMovie = item.isMovie == true
+        route.adBreaks = ads
         route.startPosition = max(0, Date().timeIntervalSince1970 - item.startedAt / 1000)
         route.liveStartedAt = item.startedAt / 1000
         if route.subtitleURL == nil { route.subtitleMessage = "Selected subtitles unavailable. Choose another track in player options." }
-        route.reload = { try await make(catalog: catalog, item: item) }
+        route.reload = { try await make(catalog: catalog, api: api, item: item, nextItem: nextItem, ads: ads) }
+        route.next = {
+            let fresh = try JSONDecoder().decode(CortexTVNow.self, from: try await api.data("/api/tv/now"))
+            var successor = fresh.next?.first
+            if successor == nil, let fnow = fresh.now, fnow.startedAt != item.startedAt { successor = fnow }
+            guard let succ = successor else { throw AppFailure.message("No next programme available.") }
+            let succNext: CortexTVItem?
+            if let firstNext = fresh.next?.first, succ.id == firstNext.id {
+                succNext = (fresh.next ?? []).dropFirst().first
+            } else {
+                succNext = fresh.next?.first
+            }
+            return try await make(catalog: catalog, api: api, item: succ, nextItem: succNext, ads: ads)
+        }
         return route
     }
 }
@@ -384,13 +418,23 @@ struct NativeTV: View {
         }
     }
 
+    private func fetchTVAds() async -> [CortexTVAd] {
+        if let data = try? await api.data("/api/tv/ads"),
+           let decoded = try? JSONDecoder().decode(CortexTVAds.self, from: data),
+           let list = decoded.ads, !list.isEmpty {
+            return list
+        }
+        return CortexTVRoute.houseAds
+    }
+
     private func play(_ item: CortexTVItem) {
         opening = true
         playError = nil
         Task {
             defer { opening = false }
             do {
-                route = try await CortexTVRoute.make(catalog: catalog, item: item)
+                let ads = await fetchTVAds()
+                route = try await CortexTVRoute.make(catalog: catalog, api: api, item: item, nextItem: payload?.next?.first, ads: ads)
             } catch is CancellationError {
             } catch {
                 if !Task.isCancelled { playError = error.localizedDescription }

@@ -147,6 +147,14 @@ struct PlaybackRoute: Identifiable {
     var liveStartedAt: Double? = nil
     var reload: (@MainActor () async throws -> PlaybackRoute)? = nil
     var next: (@MainActor () async throws -> PlaybackRoute)? = nil
+    /// 6.5.4: Community TV élő adás részletei — a menetrend szerinti vége
+    /// (epoch mp), a következő műsor, film-e, és a szponzor-reklámok.
+    /// Ha be vannak állítva, a lejátszó élő szinkronban marad, a műsor
+    /// végén automatikusan a következőre lép, reklámblokkot szúr be.
+    var liveEndsAt: Double? = nil
+    var liveNextItem: CortexTVItem? = nil
+    var liveIsMovie: Bool = false
+    var adBreaks: [CortexTVAd] = []
 }
 
 @MainActor final class Playback: ObservableObject {

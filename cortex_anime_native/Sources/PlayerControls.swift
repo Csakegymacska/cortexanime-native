@@ -60,6 +60,13 @@ struct PlayerScreen: View {
     @State private var hudClearTask: Task<Void, Never>?
     @State private var autoNextLeft: Int?
     @State private var autoNextTask: Task<Void, Never>?
+    @State private var adBreak: CortexTVAd?
+    @State private var adLeft = 0
+    @State private var adTask: Task<Void, Never>?
+    @State private var shownStartAdRoute: UUID?
+    @State private var shownMidAdRoute: UUID?
+    @State private var lastLiveSecond = -1
+    @State private var liveSwitching = false
     @StateObject private var guardWatch = WatchGuard()
     @AppStorage(WatchGuardPolicy.enabledKey) private var guardEnabled = true
     @AppStorage(WatchGuardPolicy.episodeKey) private var guardEpisodes = WatchGuardPolicy.defaultEpisodes
@@ -128,6 +135,7 @@ struct PlayerScreen: View {
                         controls(compact:geometry.size.height < 440).simultaneousGesture(TapGesture().onEnded { guardWatch.noteInteraction();chrome.interacted() })
                     }
                 }
+                if let ad = adBreak { adCard(ad).zIndex(9) }
                 if let reason = guardWatch.asking {
                     WatchGuardPrompt(reason: reason, remaining: guardWatch.remaining,
                                      continueWatching: continueAfterGuard, stopWatching: stopAfterGuard)
@@ -143,14 +151,21 @@ struct PlayerScreen: View {
             }
             .task { await watchGuardClock() }
             .onAppear { guardWatch.onTimeout = { _ in finishForInactivity() } }
-            .onDisappear { chrome.cancel();cancelAutoNext();hudClearTask?.cancel();if sync && api.signedIn && !playback.route.url.isFileURL { Task { await syncProgress() } };party.leave();playback.stop() }
-            .onChange(of:playback.position) { _,value in if !scrubbing { scrub = min(max(0,value),max(1,playback.duration)) };if sync && !playback.route.url.isFileURL && api.signedIn && Int(value)/30 != syncedBucket && value >= 10 { syncedBucket = Int(value)/30;Task { await syncProgress() } } }
+            .onDisappear { chrome.cancel();cancelAutoNext();adTask?.cancel();hudClearTask?.cancel();if sync && api.signedIn && !playback.route.url.isFileURL { Task { await syncProgress() } };party.leave();playback.stop() }
+            .onChange(of:playback.position) { _,value in if !scrubbing { scrub = min(max(0,value),max(1,playback.duration)) };if sync && !playback.route.url.isFileURL && api.signedIn && Int(value)/30 != syncedBucket && value >= 10 { syncedBucket = Int(value)/30;Task { await syncProgress() } };liveSecondTick(value) }
             .onChange(of:playback.route.id) { _,_ in party.leave();syncedBucket = -1;updateChrome() }
             .onChange(of:playback.phase) { _,phase in
                 updateChrome()
+                if phase == .playing { maybeStartAdBreak() }
                 if phase == .ended {
                     guardWatch.noteEpisodeFinished()
-                    if autoNext, playback.route.next != nil, !guardWatch.shouldHoldBeforeNextEpisode() { startAutoNextCountdown() }
+                    if playback.route.liveStartedAt != nil, playback.route.next != nil, !liveSwitching {
+                        liveSwitching = true
+                        Task { @MainActor in
+                            await playback.nextEpisode()
+                            liveSwitching = false
+                        }
+                    } else if autoNext, playback.route.next != nil, !guardWatch.shouldHoldBeforeNextEpisode() { startAutoNextCountdown() }
                 } else { cancelAutoNext() }
             }
             .onChange(of:showOptions) { _,_ in updateChrome() }
@@ -200,6 +215,11 @@ struct PlayerScreen: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text("NOW PLAYING").font(.system(size: 9, weight: .black)).tracking(1.6).foregroundStyle(Color.cortexPurple)
+                if playback.route.liveStartedAt != nil {
+                    Text("LIVE").font(.system(size: 9, weight: .black)).tracking(1.2).foregroundStyle(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(Color.red, in: Capsule())
+                }
                 Text(playback.route.title).font(.system(size: 13, weight: .bold)).lineLimit(1)
                     .shadow(color: .black.opacity(0.5), radius: 4, y: 1)
                 if !playback.route.episodeLabel.isEmpty {
@@ -622,6 +642,114 @@ struct PlayerScreen: View {
                 .allowsHitTesting(false)
         )
     }
+    /// 6.5.4: élő TV szinkron — másodpercenként ellenőrzi a driftet a
+    /// sugárzás élő pontjához képest, a menetrend végén automatikusan
+    /// a következő műsorra lép, filmben félidőben reklámot szúr be.
+    private func liveSecondTick(_ value: Double) {
+        guard playback.route.liveStartedAt != nil else { return }
+        let sec = Int(value)
+        guard sec != lastLiveSecond else { return }
+        lastLiveSecond = sec
+        guard adBreak == nil else { return }
+        let nowS = Date().timeIntervalSince1970
+        if let ends = playback.route.liveEndsAt, nowS >= ends - 0.5, !liveSwitching {
+            liveSwitching = true
+            Task { @MainActor in
+                await playback.nextEpisode()
+                liveSwitching = false
+            }
+            return
+        }
+        if playback.phase == .playing, let startedAt = playback.route.liveStartedAt {
+            let target = nowS - startedAt
+            if playback.duration > 0, target >= 0, target < playback.duration - 1, abs(playback.position - target) > 4 {
+                playback.seek(target)
+            }
+        }
+        if playback.route.liveIsMovie, playback.duration > 0, shownMidAdRoute != playback.route.id,
+           playback.position >= playback.duration / 2 {
+            shownMidAdRoute = playback.route.id
+            presentAdBreak()
+        }
+    }
+
+    private func maybeStartAdBreak() {
+        guard playback.route.liveStartedAt != nil, !playback.route.adBreaks.isEmpty,
+              shownStartAdRoute != playback.route.id, adBreak == nil else { return }
+        shownStartAdRoute = playback.route.id
+        presentAdBreak()
+    }
+
+    private func presentAdBreak() {
+        let active = playback.route.adBreaks.filter { $0.active != false }
+        let list = active.isEmpty ? playback.route.adBreaks : active
+        guard !list.isEmpty else { return }
+        let idx = (playback.route.key.hashValue % list.count + list.count) % list.count
+        playback.player.pause()
+        adBreak = list[idx]
+        adLeft = 10
+        adTask?.cancel()
+        adTask = Task { @MainActor in
+            while adBreak != nil, adLeft > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+                adLeft -= 1
+            }
+            if !Task.isCancelled { closeAdBreak() }
+        }
+    }
+
+    private func closeAdBreak() {
+        adTask?.cancel(); adTask = nil; adBreak = nil
+        if let startedAt = playback.route.liveStartedAt, playback.duration > 0 {
+            let target = max(0, min(Date().timeIntervalSince1970 - startedAt, max(0, playback.duration - 1)))
+            playback.seek(target)
+        }
+        playback.player.play()
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.2))
+            if playback.phase != .playing, playback.route.liveStartedAt != nil { playback.player.play() }
+        }
+    }
+
+    private func adTitle(_ ad: CortexTVAd) -> String {
+        if !AppLanguage.isHungarian, let en = ad.title_en, !en.isEmpty { return en }
+        if let title = ad.title, !title.isEmpty { return title }
+        return AppLanguage.text(en: "Our sponsors", hu: "Támogatóink")
+    }
+
+    private func adCard(_ ad: CortexTVAd) -> some View {
+        VStack(spacing: 12) {
+            Text(AppLanguage.text(en: "AD", hu: "REKLÁM"))
+                .font(.system(size: 11, weight: .black)).tracking(2)
+                .foregroundStyle(Color.cortexPurple)
+            if let img = ad.img, !img.isEmpty, let u = URL(string: img) {
+                AnimeArtwork(url: u)
+                    .frame(maxWidth: 320, maxHeight: 150)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            Text(adTitle(ad))
+                .font(.headline).multilineTextAlignment(.center).lineLimit(3)
+            HStack(spacing: 10) {
+                if let raw = ad.url, !raw.isEmpty, let u = URL(string: raw) {
+                    Button(AppLanguage.text(en: "View", hu: "Megnézem")) { UIApplication.shared.open(u) }
+                        .buttonStyle(.borderedProminent).frame(minHeight: 44)
+                }
+                Button(adLeft > 5 ? AppLanguage.text(en: "Continue (\(adLeft) sec)", hu: "Tovább (\(adLeft) mp)") : AppLanguage.text(en: "Continue", hu: "Tovább")) { closeAdBreak() }
+                    .buttonStyle(.bordered).frame(minHeight: 44).disabled(adLeft > 5)
+            }
+            Text("\(AppLanguage.text(en: "Ad ends in", hu: "Reklám vége")): \(adLeft) \(AppLanguage.text(en: "sec", hu: "mp"))")
+                .font(.caption).foregroundStyle(Color.cortexText.opacity(0.7))
+            ProgressView(value: Double(10 - adLeft), total: 10)
+                .tint(Color.cortexPurple).frame(maxWidth: 320)
+        }
+        .padding(22).frame(maxWidth: 380)
+        .background(Color.black.opacity(0.92), in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.cortexPurple.opacity(0.4)))
+        .padding(18)
+        .accessibilityIdentifier("player.adBreak")
+    }
+
     private var endPanel: some View {
         VStack(spacing:14) {
             Image(systemName:playback.phase == .ended ? "checkmark.circle" : "exclamationmark.triangle").font(.largeTitle).foregroundStyle(Color.cortexPurple)
