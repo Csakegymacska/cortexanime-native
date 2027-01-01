@@ -77,7 +77,51 @@ struct PlayerScreen: View {
     init(route: PlaybackRoute) { _playback = StateObject(wrappedValue:Playback(route:route)) }
     var body: some View {
         GeometryReader { geometry in
-            ZStack {
+            playerStack900(geometry).foregroundStyle(Color.cortexText).animation(.easeInOut(duration:0.2),value:chrome.visible)
+        }.background(.black).preferredColorScheme(.dark).statusBarHidden(true).tint(Color.cortexPurple)
+            .task {
+                subtitleSize = SubtitleSizePolicy.clamped(subtitleSize)
+                rate = Float(defaultSpeed)
+                playback.player.defaultRate = rate
+                playback.start();party.configure(api:api,playback:playback);updateChrome()
+            }
+            .task { await watchGuardClock() }
+            .onAppear { guardWatch.onTimeout = { _ in finishForInactivity() } }
+            .onDisappear { chrome.cancel();cancelAutoNext();adTask?.cancel();hudClearTask?.cancel();if sync && api.signedIn && !playback.route.url.isFileURL { Task { await syncProgress() } };party.leave();playback.stop() }
+            .onChange(of:playback.position) { _,value in if !scrubbing { scrub = min(max(0,value),max(1,playback.duration)) };if sync && !playback.route.url.isFileURL && api.signedIn && Int(value)/30 != syncedBucket && value >= 10 { syncedBucket = Int(value)/30;Task { await syncProgress() } };liveSecondTick(value) }
+            .onChange(of:playback.route.id) { _,_ in party.leave();syncedBucket = -1;updateChrome() }
+            .onChange(of:playback.phase) { _,phase in
+                updateChrome()
+                if phase == .playing { maybeStartAdBreak() }
+                if phase == .ended {
+                    guardWatch.noteEpisodeFinished()
+                    if playback.route.liveStartedAt != nil, playback.route.next != nil, !liveSwitching {
+                        liveSwitching = true
+                        Task { @MainActor in
+                            await playback.nextEpisode()
+                            liveSwitching = false
+                        }
+                    } else if autoNext, playback.route.next != nil, !guardWatch.shouldHoldBeforeNextEpisode() { startAutoNextCountdown() }
+                } else { cancelAutoNext() }
+            }
+            .onChange(of:showOptions) { _,_ in updateChrome() }
+            .onChange(of:showParty) { _,_ in updateChrome() }
+            .onChange(of:scenePhase) { _,state in if state == .active { guardWatch.noteInteraction() };updateChrome() }
+            .onReceive(NotificationCenter.default.publisher(for:UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in updateChrome() }
+            .sheet(isPresented:$showParty) { NativeWatchParty(party:party) }
+            .sheet(isPresented:$showOptions) { playerSettings }
+            .task(id: playback.route.partyRoom) {
+                guard let room = playback.route.partyRoom, !room.isEmpty else { return }
+                party.configure(api: api, playback: playback)
+                if party.room != room { await party.enter(code: room) }
+                showParty = true
+            }
+    }
+    /// 9.0.0: kulon fuggvenybe emelve, hogy a body kifejezes ne timeoutoljon
+    /// a tipusellenorzesnel (PlayerControls.swift:78 CI hiba). A modifierok
+    /// a GeometryReader-en maradnak, a szemantika valtozatlan.
+    private func playerStack900(_ geometry: GeometryProxy) -> some View {
+        ZStack {
                 Color.black.ignoresSafeArea()
                 NativeVideoSurface(player:playback.player,controller:surface).accessibilityElement(children:.ignore).accessibilityLabel("CortexPlayer native video").accessibilityValue("\(playback.phase.rawValue) \(Int(playback.position))\(playback.route.url.isFileURL ? " · Local file" : "")").accessibilityIdentifier("player.video")
                     .contentShape(Rectangle())
@@ -141,46 +185,9 @@ struct PlayerScreen: View {
                                      continueWatching: continueAfterGuard, stopWatching: stopAfterGuard)
                         .zIndex(10)
                 }
-            }.foregroundStyle(Color.cortexText).animation(.easeInOut(duration:0.2),value:chrome.visible)
-        }.background(.black).preferredColorScheme(.dark).statusBarHidden(true).tint(Color.cortexPurple)
-            .task {
-                subtitleSize = SubtitleSizePolicy.clamped(subtitleSize)
-                rate = Float(defaultSpeed)
-                playback.player.defaultRate = rate
-                playback.start();party.configure(api:api,playback:playback);updateChrome()
-            }
-            .task { await watchGuardClock() }
-            .onAppear { guardWatch.onTimeout = { _ in finishForInactivity() } }
-            .onDisappear { chrome.cancel();cancelAutoNext();adTask?.cancel();hudClearTask?.cancel();if sync && api.signedIn && !playback.route.url.isFileURL { Task { await syncProgress() } };party.leave();playback.stop() }
-            .onChange(of:playback.position) { _,value in if !scrubbing { scrub = min(max(0,value),max(1,playback.duration)) };if sync && !playback.route.url.isFileURL && api.signedIn && Int(value)/30 != syncedBucket && value >= 10 { syncedBucket = Int(value)/30;Task { await syncProgress() } };liveSecondTick(value) }
-            .onChange(of:playback.route.id) { _,_ in party.leave();syncedBucket = -1;updateChrome() }
-            .onChange(of:playback.phase) { _,phase in
-                updateChrome()
-                if phase == .playing { maybeStartAdBreak() }
-                if phase == .ended {
-                    guardWatch.noteEpisodeFinished()
-                    if playback.route.liveStartedAt != nil, playback.route.next != nil, !liveSwitching {
-                        liveSwitching = true
-                        Task { @MainActor in
-                            await playback.nextEpisode()
-                            liveSwitching = false
-                        }
-                    } else if autoNext, playback.route.next != nil, !guardWatch.shouldHoldBeforeNextEpisode() { startAutoNextCountdown() }
-                } else { cancelAutoNext() }
-            }
-            .onChange(of:showOptions) { _,_ in updateChrome() }
-            .onChange(of:showParty) { _,_ in updateChrome() }
-            .onChange(of:scenePhase) { _,state in if state == .active { guardWatch.noteInteraction() };updateChrome() }
-            .onReceive(NotificationCenter.default.publisher(for:UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in updateChrome() }
-            .sheet(isPresented:$showParty) { NativeWatchParty(party:party) }
-            .sheet(isPresented:$showOptions) { playerSettings }
-            .task(id: playback.route.partyRoom) {
-                guard let room = playback.route.partyRoom, !room.isEmpty else { return }
-                party.configure(api: api, playback: playback)
-                if party.room != room { await party.enter(code: room) }
-                showParty = true
             }
     }
+
     /// Intro/outro skipping sits next to the sound and playback controls, so the
     /// top bar stays exactly as it is.
     private enum SkipPrompt {
