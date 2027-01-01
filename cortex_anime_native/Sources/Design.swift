@@ -31,6 +31,9 @@ struct AnimatedRemoteImage: View {
                 AnimatedImage(data: data)
             }
         }
+        // 11.0.0: a GIF intrinsic merete ne feszitse szet a hivo nezetet —
+        // a wrapper a kapott keret meretet javasolja a representable-nek.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: url) {
             data = try? await URLSession.shared.data(from: url).0
         }

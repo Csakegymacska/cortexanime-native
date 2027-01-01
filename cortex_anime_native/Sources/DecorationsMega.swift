@@ -50,10 +50,164 @@ struct MegaDecorationArt: View {
             case .crownArc: crownArc
             case .boltRing: boltRing
             case .snowRing: snowRing
+            case .prismRing: prismRing
+            case .planetOrbit: planetOrbit
+            case .phoenixRing: phoenixRing
+            case .frostCrown: frostCrown
+            case .eclipseVoid: eclipseVoid
+            case .auroraHalo: auroraHalo
             default: EmptyView()
             }
         }
         .frame(width: size, height: size)
+    }
+
+
+    // MARK: - 11.0.0 PRISM premium avatar styles
+
+    private var prismRing: some View {
+        ZStack {
+            ForEach(0..<24, id: \.self) { i in
+                let cols: [Color] = [c1, c2, Color.white]
+                Circle().trim(from: CGFloat(i) / 24 + 0.012, to: CGFloat(i + 1) / 24 - 0.012)
+                    .stroke(cols[i % 3], lineWidth: max(2.5, size * 0.045))
+                    .rotationEffect(.degrees(t * 22 + Double(i) * 0.6))
+            }
+            Path { path in
+                let cc = size / 2
+                let rr = radius * 1.08
+                path.move(to: CGPoint(x: cc + rr, y: cc))
+                path.addLine(to: CGPoint(x: cc - rr * 0.87, y: cc + rr * 0.5))
+                path.addLine(to: CGPoint(x: cc - rr * 0.87, y: cc - rr * 0.5))
+                path.closeSubpath()
+            }
+            .stroke(c2.opacity(0.8), lineWidth: max(1.2, size * 0.02))
+            .rotationEffect(.degrees(-t * 13))
+            .shadow(color: c1.opacity(0.6), radius: size * 0.04)
+        }
+        .shadow(color: c1.opacity(0.45), radius: size * 0.05)
+    }
+
+    private var planetOrbit: some View {
+        let pa = t * 0.55
+        let pr = radius * 1.12
+        return ZStack {
+            Circle().strokeBorder(c2.opacity(0.55), style: StrokeStyle(lineWidth: max(1, size * 0.014), dash: [size * 0.03, size * 0.045]))
+                .padding(-size * 0.12)
+                .rotationEffect(.degrees(-t * 7))
+            ForEach(0..<6, id: \.self) { i in
+                let a = pa - Double(i) * 0.16
+                let dot: CGFloat = max(1.5, size * 0.03) * (1 - CGFloat(i) * 0.13)
+                Circle().fill(c1.opacity(0.85 - Double(i) * 0.12))
+                    .frame(width: dot, height: dot)
+                    .offset(x: CGFloat(cos(a)) * pr, y: CGFloat(sin(a)) * pr)
+                    .shadow(color: c1, radius: size * 0.03)
+            }
+            Circle().fill(LinearGradient(colors: [c1, c2], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: size * 0.20, height: size * 0.20)
+                .offset(x: CGFloat(cos(pa)) * pr, y: CGFloat(sin(pa)) * pr)
+                .shadow(color: c1.opacity(0.7), radius: size * 0.05)
+            let ma = -t * 0.9 + 2.2
+            Circle().fill(Color.white)
+                .frame(width: size * 0.07, height: size * 0.07)
+                .offset(x: CGFloat(cos(ma)) * radius * 1.34, y: CGFloat(sin(ma)) * radius * 1.34)
+                .shadow(color: c2, radius: size * 0.03)
+            Circle().stroke(c1.opacity(0.35), lineWidth: 1).padding(-size * 0.035)
+        }
+    }
+
+    private var phoenixRing: some View {
+        ZStack {
+            Circle().strokeBorder(LinearGradient(colors: [c1, c2, c1], startPoint: .leading, endPoint: .trailing), lineWidth: max(2, size * 0.03))
+                .padding(-size * 0.05)
+                .rotationEffect(.degrees(t * 9))
+                .shadow(color: c1.opacity(0.55), radius: size * 0.05)
+            ForEach(0..<14, id: \.self) { i in
+                let flick = 0.8 + 0.35 * sin(t * 2.4 + Double(i) * 1.9)
+                Ellipse()
+                    .fill(LinearGradient(colors: [c2, c1], startPoint: .bottom, endPoint: .top))
+                    .frame(width: size * 0.07, height: size * 0.17 * flick)
+                    .offset(y: -radius - size * 0.09)
+                    .rotationEffect(.degrees(Double(i) / 14 * 360 + t * 14 + Double(i) * 1.5))
+                    .shadow(color: c1.opacity(0.65), radius: size * 0.035)
+            }
+            ForEach(0..<10, id: \.self) { i in
+                let a = t * 0.8 + Double(i) / 10 * 2 * Double.pi
+                Circle().fill(c2)
+                    .frame(width: size * 0.028, height: size * 0.028)
+                    .offset(x: CGFloat(cos(a)) * radius * 1.18, y: CGFloat(sin(a)) * radius * 1.18)
+                    .opacity(0.4 + 0.6 * abs(sin(t * 2 + Double(i))))
+            }
+        }
+    }
+
+    private var frostCrown: some View {
+        ZStack {
+            ForEach(0..<12, id: \.self) { i in
+                let tall = i % 2 == 0
+                let len: CGFloat = (tall ? size * 0.20 : size * 0.13) * CGFloat(1 + 0.10 * sin(t * 1.6 + Double(i) * 1.4))
+                Image(systemName: "diamond.fill")
+                    .font(.system(size: len * 0.55, weight: .bold))
+                    .foregroundStyle(LinearGradient(colors: [Color.white, c2], startPoint: .top, endPoint: .bottom))
+                    .scaleEffect(x: 0.55, y: 1.6)
+                    .offset(y: -radius - len * 0.30)
+                    .rotationEffect(.degrees(Double(i) / 12 * 360))
+                    .shadow(color: c2.opacity(0.7), radius: size * 0.04)
+            }
+            Circle().strokeBorder(c2.opacity(0.8), lineWidth: max(1.5, size * 0.022))
+                .padding(-size * 0.045)
+                .rotationEffect(.degrees(t * 4))
+            ForEach(0..<6, id: \.self) { i in
+                Image(systemName: "sparkle")
+                    .font(.system(size: size * 0.09, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .offset(y: -radius - size * 0.22)
+                    .rotationEffect(.degrees(Double(i) / 6 * 360 + t * 10))
+                    .opacity(0.3 + 0.7 * abs(sin(t * 2 + Double(i) * 2.1)))
+            }
+        }
+    }
+
+    private var eclipseVoid: some View {
+        ZStack {
+            ForEach(0..<8, id: \.self) { i in
+                RoundedRectangle(cornerRadius: size * 0.02)
+                    .fill(LinearGradient(colors: [c1.opacity(0.5), Color.clear], startPoint: .top, endPoint: .bottom))
+                    .frame(width: size * 0.045, height: size * 0.30 * (0.8 + 0.25 * sin(t * 1.7 + Double(i) * 1.6)))
+                    .offset(y: -radius - size * 0.13)
+                    .rotationEffect(.degrees(Double(i) / 8 * 360 + t * 3))
+                    .opacity(0.65)
+            }
+            Circle().strokeBorder(Color.black.opacity(0.85), lineWidth: size * 0.10)
+                .padding(-size * 0.05)
+                .shadow(color: c2.opacity(0.4), radius: size * 0.03)
+            Circle().strokeBorder(LinearGradient(colors: [c1, Color.white, c2, c1], startPoint: .leading, endPoint: .trailing),
+                                  style: StrokeStyle(lineWidth: max(2, size * 0.035), dash: [size * 0.09, size * 0.05], dashPhase: t * 14))
+                .padding(-size * 0.03)
+                .shadow(color: c1.opacity(0.8), radius: size * 0.06)
+        }
+    }
+
+    private var auroraHalo: some View {
+        ZStack {
+            Circle().strokeBorder(c1.opacity(0.85), style: StrokeStyle(lineWidth: max(2, size * 0.03), dash: [size * 0.10, size * 0.06]))
+                .padding(-size * 0.045)
+                .rotationEffect(.degrees(t * 16))
+                .shadow(color: c1.opacity(0.65), radius: size * 0.05)
+            Circle().strokeBorder(c2.opacity(0.85), style: StrokeStyle(lineWidth: max(1.5, size * 0.022), dash: [size * 0.06, size * 0.09]))
+                .padding(-size * 0.10)
+                .rotationEffect(.degrees(-t * 11))
+                .shadow(color: c2.opacity(0.65), radius: size * 0.05)
+            ForEach(0..<12, id: \.self) { i in
+                let wave = 0.5 + 0.5 * sin(t * 1.9 + Double(i) * 1.05)
+                Capsule()
+                    .fill(LinearGradient(colors: [i % 2 == 0 ? c1 : c2, Color.clear], startPoint: .bottom, endPoint: .top))
+                    .frame(width: size * 0.035, height: size * (0.10 + wave * 0.14))
+                    .offset(y: -radius - size * 0.10)
+                    .rotationEffect(.degrees(Double(i) / 12 * 360))
+                    .opacity(0.35 + wave * 0.5)
+            }
+        }
     }
 
     // MARK: runes

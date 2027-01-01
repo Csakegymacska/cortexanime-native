@@ -459,7 +459,7 @@ struct ProfileHeader8: View {
                         BannerDecorationArt10(decoration: deco).frame(height: studio.layout.bannerHeight)
                     }
                 }
-                .frame(height: studio.layout.bannerHeight)
+                .frame(maxWidth: .infinity, maxHeight: studio.layout.bannerHeight)
                 .clipped()
                 .overlay(LinearGradient(colors: [.clear, Color.cortexPanel.opacity(0.92)],
                                         startPoint: .center, endPoint: .bottom))

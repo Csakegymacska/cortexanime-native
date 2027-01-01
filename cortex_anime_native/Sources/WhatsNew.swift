@@ -23,6 +23,14 @@ enum WhatsNew {
     /// Beépített tartalék — amíg a manifest nem jön meg, vagy ha az üres.
     static var items: [(symbol: String, title: String, detail: String)] {
         [
+            ("sparkles", "11.0.0 PRISM is here — decorations, reborn",
+             "The decoration art gets a complete quality overhaul: layered depth, real glow and organic motion in every banner and avatar style."),
+            ("paintpalette.fill", "6 new premium banner styles",
+             "Living nebula clouds, a meteor shower, a three-layer sakura storm, phoenix embers, crystal rain and moonlit clouds — 120 new banner decorations. Galaxy, starfield, aurora and nebula waves also gained glow, sparkle crosses and a second weaving layer."),
+            ("circle.hexagongrid.fill", "6 new avatar styles",
+             "Prism ring, planet orbit, phoenix wreath, frost crown, eclipse corona and aurora halo — 120 new avatar decorations in the credit shop. Your collection now spans 673 avatar and 364 banner pieces."),
+            ("person.crop.circle.fill", "GIF banner fix",
+             "Animated GIF profile banners no longer stretch the header apart — the stat cards and XP bar fit the screen again."),
             ("photo.on.rectangle.angled", "10.0.0 is here — banners & levels",
              "244 animated banner decorations, level-milestone rewards, a reworked XP profile bar, a refreshed boot screen and stronger offline downloads."),
             ("paintpalette.fill", "244 banner decorations",

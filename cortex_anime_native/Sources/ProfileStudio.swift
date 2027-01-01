@@ -72,7 +72,9 @@ struct ProfileBanner: View {
                     .overlay(alignment: .topTrailing) { sparkleField }
             }
         }
-        .frame(height: height)
+        // 11.0.0: szelesseget is kotjuk — kulonben a GIF banner natív merete
+        // (akár 500pt+) szetfesziti a profilfejlecet es levagja a tartalmat.
+        .frame(maxWidth: .infinity, maxHeight: height)
         .clipped()
     }
 
