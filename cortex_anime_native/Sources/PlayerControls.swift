@@ -70,6 +70,7 @@ struct PlayerScreen: View {
     @State private var showLiveGuide = false
     @State private var liveGuideItems: [CortexTVItem] = []
     @State private var liveGuideNow: CortexTVItem?
+    @State private var prefetchStartedFor: UUID?
     @StateObject private var guardWatch = WatchGuard()
     @AppStorage(WatchGuardPolicy.enabledKey) private var guardEnabled = true
     @AppStorage(WatchGuardPolicy.episodeKey) private var guardEpisodes = WatchGuardPolicy.defaultEpisodes
@@ -825,6 +826,18 @@ struct PlayerScreen: View {
                 liveSwitching = false
             }
             return
+        }
+        // 6.5.6: utolsó 5 percben a következő 2 műsor route-jának
+        // előtöltése a háttérben (cache-elve), hogy a váltás azonnali.
+        if let ends = playback.route.liveEndsAt, ends - nowS <= 300, ends - nowS > 0, prefetchStartedFor != playback.route.id {
+            prefetchStartedFor = playback.route.id
+            Task { @MainActor in
+                if let buildNext = playback.route.next {
+                    if let r2 = try? await buildNext() {
+                        if let buildNext2 = r2.next { _ = try? await buildNext2() }
+                    }
+                }
+            }
         }
         if playback.phase == .playing, let startedAt = playback.route.liveStartedAt {
             let target = nowS - startedAt

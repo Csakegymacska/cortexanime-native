@@ -122,6 +122,22 @@ enum CortexTVRoute {
         CortexTVAd(id: "house-sponsor", title: "Hirdess a CortexAnime TV-n — szponzori lehetőségek a /sponsors oldalon!", title_en: "Advertise on CortexAnime TV — sponsorship options at /sponsors!", url: "https://cortanime.eu/sponsors", img: nil, active: true),
     ]
 
+    /// 6.5.6: a következő műsorok route-ai előtöltve várnak, hogy a
+    /// váltás azonnali legyen (utolsó 5 percben töltődnek be).
+    private static var routeCache: [String: PlaybackRoute] = [:]
+
+    @MainActor
+    static func cachedRoute(_ id: String) -> PlaybackRoute? {
+        routeCache[id]
+    }
+
+    @MainActor
+    static func storeRoute(_ route: PlaybackRoute, for id: String) {
+        routeCache[id] = route
+        let nowS = Date().timeIntervalSince1970
+        routeCache = routeCache.filter { ($0.value.liveStartedAt ?? 0) > nowS - 3600 }
+    }
+
     @MainActor
     static func make(catalog: CatalogModel, api: APIClient, item: CortexTVItem, nextItem: CortexTVItem?, ads: [CortexTVAd]) async throws -> PlaybackRoute {
         let episode = max(1, item.ep)
@@ -145,16 +161,17 @@ enum CortexTVRoute {
         route.reload = { try await make(catalog: catalog, api: api, item: item, nextItem: nextItem, ads: ads) }
         route.next = {
             let fresh = try JSONDecoder().decode(CortexTVNow.self, from: try await api.data("/api/tv/now"))
-            var successor = fresh.next?.first
-            if successor == nil, let fnow = fresh.now, fnow.startedAt != item.startedAt { successor = fnow }
-            guard let succ = successor else { throw AppFailure.message("No next programme available.") }
-            let succNext: CortexTVItem?
-            if let firstNext = fresh.next?.first, succ.id == firstNext.id {
-                succNext = (fresh.next ?? []).dropFirst().first
-            } else {
-                succNext = fresh.next?.first
-            }
-            return try await make(catalog: catalog, api: api, item: succ, nextItem: succNext, ads: ads)
+            var candidates = ([fresh.now].compactMap { $0 } + (fresh.next ?? [])).filter { $0.id != item.id }
+            var uniqueIDs: Set<String> = []
+            candidates = candidates.filter { uniqueIDs.insert($0.id).inserted }
+            guard let succ = candidates.first(where: { $0.startedAt >= item.endsAt })
+                ?? candidates.first(where: { $0.startedAt > item.startedAt })
+                ?? candidates.first else { throw AppFailure.message("No next programme available.") }
+            if let hit = CortexTVRoute.cachedRoute(succ.id) { return hit }
+            let succNext = candidates.first(where: { $0.startedAt > succ.startedAt })
+            let built = try await make(catalog: catalog, api: api, item: succ, nextItem: succNext, ads: ads)
+            CortexTVRoute.storeRoute(built, for: succ.id)
+            return built
         }
         return route
     }

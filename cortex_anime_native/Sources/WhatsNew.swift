@@ -23,6 +23,8 @@ enum WhatsNew {
     /// Beépített tartalék — amíg a manifest nem jön meg, vagy ha az üres.
     static var items: [(symbol: String, title: String, detail: String)] {
         [
+            ("tv.fill", "TV switches without waiting (6.5.6)",
+             "The next two programmes preload during the last five minutes, so rolling into the next item is instant — no loading spinner at the switch."),
             ("tv.fill", "TV player, cleaned up (6.5.5)",
              "Live TV has no pause or seeking anymore — instead it shows what's coming next, and swiping down in the player opens the programme guide."),
             ("tv.fill", "Live TV now stays live (6.5.4)",
