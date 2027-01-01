@@ -51,14 +51,15 @@ enum HolidaySeason: String, CaseIterable {
     }
 
     var ambientOpacity: Double {
+        // 9.0.0: haloványabb réteg — az ünnepi effekt díszítsen, ne takarjon.
         switch self {
-        case .newYear: return 0.9
-        case .winter: return 0.6
-        case .valentine: return 0.6
-        case .halloween: return 0.55
-        case .autumn: return 0.6
-        case .spring: return 0.6
-        case .summer: return 0.55
+        case .newYear: return 0.45
+        case .winter: return 0.38
+        case .valentine: return 0.38
+        case .halloween: return 0.35
+        case .autumn: return 0.38
+        case .spring: return 0.38
+        case .summer: return 0.35
         case .none: return 0
         }
     }

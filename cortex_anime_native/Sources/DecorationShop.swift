@@ -380,8 +380,8 @@ struct StatCard: View {
     var body: some View {
         VStack(spacing:8) {
             Image(systemName:icon).font(.system(size:22,weight:.bold)).foregroundStyle(color)
-            Text(value).font(.system(size:20,weight:.black))
-            Text(label).font(.system(size:11,weight:.semibold)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(value).font(.system(size:20,weight:.black)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.system(size:11,weight:.semibold)).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
         }
         .frame(maxWidth:.infinity).padding(.vertical,16)
         .background(Color.cortexPanel,in: RoundedRectangle(cornerRadius:16))

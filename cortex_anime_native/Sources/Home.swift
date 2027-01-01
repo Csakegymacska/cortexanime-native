@@ -30,6 +30,7 @@ struct NativeHome: View {
                 if let error = catalog.error { NativeError(text:error) { Task { await catalog.load() } } }
                 dailyMixShelf
                 orderedShelves
+                megaShelves900
                 genreLinks
                 SurpriseMe8Button()
                 Text(catalog.updated.map { "Source: " + catalog.metadataSource + " · Updated " + $0.formatted(date:.abbreviated,time:.shortened) } ?? "Live metadata with an automatic backup catalog.").font(.caption2).foregroundStyle(Color.cortexText.opacity(0.4)).accessibilityIdentifier("home.metadataSource")
@@ -81,6 +82,27 @@ struct NativeHome: View {
                 }
             }
         }
+    }
+
+    /// 9.0.0: új polcok — rejtett gyöngyszemek, legjobbra értékelt, filmek, rövid sorozatok.
+    private var megaPool900: [Anime] {
+        var seen = Set<Int>(); var out: [Anime] = []
+        for a in catalog.trending + catalog.seasonal + catalog.titles where !seen.contains(a.id) { seen.insert(a.id); out.append(a) }
+        return out
+    }
+    private var hiddenGems900: [Anime] {
+        megaPool900.filter { ($0.score ?? 0) >= 7.6 && $0.episodes > 0 && $0.episodes <= 26 }
+            .sorted { ($0.score ?? 0) > ($1.score ?? 0) }
+    }
+    @ViewBuilder private var megaShelves900: some View {
+        if !hiddenGems900.isEmpty { AnimeShelf(title:AppLanguage.text(en:"Hidden gems",hu:"Rejtett gyöngyszemek"),items:Array(hiddenGems900.prefix(12))) }
+        let gems = Set(hiddenGems900.map(\.id))
+        let top900 = megaPool900.filter { $0.score != nil && !gems.contains($0.id) }.sorted { ($0.score ?? 0) > ($1.score ?? 0) }
+        if !top900.isEmpty { AnimeShelf(title:AppLanguage.text(en:"Top rated",hu:"Legjobbra értékelt"),items:Array(top900.prefix(12))) }
+        let movies900 = megaPool900.filter { $0.format?.uppercased().contains("MOVIE") == true }
+        if !movies900.isEmpty { AnimeShelf(title:AppLanguage.text(en:"Movies",hu:"Filmek"),items:Array(movies900.prefix(12))) }
+        let shorts900 = megaPool900.filter { $0.episodes > 0 && $0.episodes <= 12 }
+        if !shorts900.isEmpty { AnimeShelf(title:AppLanguage.text(en:"Short & sweet",hu:"Rövid és édes"),items:Array(shorts900.prefix(12))) }
     }
 
     /// 8.0: the shelves are rendered from the user's own order (Profile → Home layout).
@@ -199,7 +221,7 @@ struct NativeHome: View {
     }
 
     private var genreLinks: some View {
-        ScrollView(.horizontal,showsIndicators:false) { HStack(spacing:9) { ForEach(["Action","Fantasy","Romance","Comedy","Ecchi"],id:\.self) { genre in NavigationLink { NativeBrowse(mode:.search,initialGenre:genre) } label: { Text(genre).font(.caption.bold()).padding(.horizontal,16).frame(minHeight:44).background(.white.opacity(0.05),in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.08),lineWidth:1)) }.buttonStyle(.plain) } } }
+        ScrollView(.horizontal,showsIndicators:false) { HStack(spacing:9) { ForEach(["Action","Fantasy","Romance","Comedy","Ecchi","Drama","Sci-Fi","Horror","Mystery","Thriller","Supernatural","Sports","Slice of Life"],id:\.self) { genre in NavigationLink { NativeBrowse(mode:.search,initialGenre:genre) } label: { Text(genre).font(.caption.bold()).padding(.horizontal,16).frame(minHeight:44).background(.white.opacity(0.05),in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.08),lineWidth:1)) }.buttonStyle(.plain) } } }
     }
     private var trending: some View {
         VStack(alignment:.leading,spacing:13) {
@@ -216,7 +238,7 @@ struct NativeHome: View {
     }
     private var continueWatching: some View {
         VStack(alignment:.leading,spacing:12) { SectionHeading(title:"Continue watching");ForEach(library.history.prefix(3)) { record in NavigationLink { NativeDetail(seed:record.anime,resumeEpisode:record.episode) } label: { HStack(spacing:12) { AnimeArtwork(url:record.anime.cover).frame(width:45,height:65).clipShape(RoundedRectangle(cornerRadius:9));VStack(alignment:.leading,spacing:6) {
-                            Text(record.anime.title).font(.subheadline.bold()).lineLimit(1)
+                            Text(record.anime.title).font(.subheadline.bold()).lineLimit(2)
                             Text("Episode \(record.episode) · \(Int(record.seconds)/60) min watched").font(.caption).foregroundStyle(.secondary)
                             GeometryReader { geo in
                                 ZStack(alignment:.leading) {
@@ -251,6 +273,15 @@ struct NativeHero: View {
         return Double(max(-120, min(120, horizontalDrag))) / 30
     }
     @Environment(\.cortexLayoutMode) private var layoutMode
+    /// 9.0.0: hosszú címek se vágódjanak le — a betűméret a cím hosszához igazodik.
+    private var heroTitleSize: CGFloat {
+        let n = anime.title.count
+        return n > 44 ? 20 : n > 30 ? 23 : 27
+    }
+    /// 9.0.0: folytatási rekord, ha ez a cím már nézett volt.
+    @ObservedObject private var heroLibrary = AnimeLibrary.shared
+    private var heroRecord: WatchRecord? { heroLibrary.history.first { $0.anime.id == anime.id } }
+
     /// Landscape iPhone has roughly 390 pt of height, so a fixed 430 pt card would fill it.
     /// The inner display of a foldable is wide and tall enough for a taller hero than a phone's.
     private var heroHeight: CGFloat {
@@ -275,13 +306,19 @@ struct NativeHero: View {
             }
             VStack(alignment:.leading,spacing:12) {
                 HStack(spacing:6) { Pill(text:"CORTEX SPOTLIGHT");if let score = anime.score { Pill(text:String(format:"%.1f",score),color:.yellow) };if let year = anime.year { Pill(text:String(year),color:.white) };if let fmt = anime.format { Pill(text:fmt,color:.cyan) } }
-                Text(anime.title).font(.system(size:27,weight:.black)).lineLimit(3).accessibilityIdentifier("home.hero.title")
+                Text(anime.title).font(.system(size:heroTitleSize,weight:.black)).lineLimit(3).minimumScaleFactor(0.72).allowsTightening(true).accessibilityIdentifier("home.hero.title")
                 Text(anime.plainSynopsis).font(.system(size:12)).lineLimit(2).foregroundStyle(Color.cortexText.opacity(0.75))
+                HStack(spacing:6) {
+                    if anime.episodes > 0 { Pill(text:"\(anime.episodes) episodes",color:.white) }
+                    ForEach(Array(anime.genres.prefix(2)),id:\.self) { Pill(text:$0,color:.mint) }
+                    if anime.hasHungarian { Pill(text:"HU SUB",color:.orange) }
+                    if let record = heroRecord, !record.completed { Pill(text:"Continue E\(record.episode)",color:.cyan) }
+                }
                 HStack(spacing:10) {
-                    NavigationLink { NativeDetail(seed:anime) } label: { Label("WATCH NOW",systemImage:"play.fill").font(.system(size:12,weight:.black)).frame(minWidth:142,minHeight:46).background(LinearGradient(colors:[Color.cortexPurple,.cyan],startPoint:.leading,endPoint:.trailing),in:Capsule()).foregroundStyle(.white) }.buttonStyle(.plain).accessibilityIdentifier("home.watch")
+                    NavigationLink { NativeDetail(seed:anime,resumeEpisode: heroRecord?.episode ?? 1) } label: { Label("WATCH NOW",systemImage:"play.fill").font(.system(size:12,weight:.black)).frame(minWidth:142,minHeight:46).background(LinearGradient(colors:[Color.cortexPurple,.cyan],startPoint:.leading,endPoint:.trailing),in:Capsule()).foregroundStyle(.white) }.buttonStyle(.plain).accessibilityIdentifier("home.watch")
                     NavigationLink { NativeDetail(seed:anime) } label: { Label("DETAILS",systemImage:"info.circle").font(.system(size:11,weight:.bold)).frame(minWidth:100,minHeight:46).overlay(Capsule().stroke(.white.opacity(0.25),lineWidth:1)) }.buttonStyle(.plain)
                 }
-                HStack(spacing:5) { ForEach(0..<max(1,count),id:\.self) { index in Capsule().fill(index == slide ? Color.cortexPurple : Color.white.opacity(0.25)).frame(width:index == slide ? 23 : 7,height:3) } }.animation(reduceMotion ? nil : .spring(response:0.35,dampingFraction:0.8),value:slide)
+                HStack(spacing:5) { ForEach(0..<max(1,count),id:\.self) { index in Button { withAnimation(reduceMotion ? nil : .spring(response:0.35,dampingFraction:0.8)) { slide = index } } label: { Capsule().fill(index == slide ? Color.cortexPurple : Color.white.opacity(0.25)).frame(width:index == slide ? 23 : 7,height:3) }.frame(width:28,height:28).contentShape(Rectangle()) } }.animation(reduceMotion ? nil : .spring(response:0.35,dampingFraction:0.8),value:slide)
             }.padding(20).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:18)).overlay(RoundedRectangle(cornerRadius:18).stroke(.white.opacity(0.14),lineWidth:1)).padding(14).offset(x:horizontalDrag*0.03)
         }.frame(height:heroHeight).clipShape(RoundedRectangle(cornerRadius:25))
             .animation(reduceMotion ? nil : .easeInOut(duration:0.45),value:anime.id)

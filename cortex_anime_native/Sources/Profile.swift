@@ -44,7 +44,7 @@ struct NativeProfile: View {
                             StatCard(icon:"play.circle.fill",value:"\(store.episodesCompleted)",label:"episodes")
                             StatCard(icon:"clock.fill",value:String(format:"%.1f h",store.totalSeconds/3600.0),label:"watch time",color:.cyan)
                             StatCard(icon:"checkmark.seal.fill",value:"\(store.seriesCompleted)",label:"series finished",color:.mint)
-                        }
+                        }.frame(maxWidth:.infinity)
                     }
                 }.frame(maxWidth:.infinity).padding(.vertical,6)
             }.listRowBackground(Color.cortexPanel)
