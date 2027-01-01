@@ -402,32 +402,36 @@ struct BannerDecorationArt10: View {
 
     private func nebula(_ size: CGSize, _ t: Double) -> some View {
         Canvas { context, dim in
-            let layers: [(Color, Double, Double, Double)] = [(c1, 0.22, 0.55, 7), (c2, 0.30, 0.68, 10), (c1, 0.16, 0.80, 5)]
-            for (idx, layer) in layers.enumerated() {
-                let (color, alpha, baseFrac, amp) = layer
-                var path = Path()
-                let baseY = dim.height * baseFrac
-                path.move(to: CGPoint(x: -4, y: dim.height + 4))
-                var x: CGFloat = -4
-                while x <= dim.width + 4 {
-                    let y = baseY + CGFloat(sin(Double(x) / 46 + t * (0.7 + Double(idx) * 0.25) + Double(idx) * 1.9)) * amp
-                    path.addLine(to: CGPoint(x: x, y: y))
-                    x += 6
-                }
-                path.addLine(to: CGPoint(x: dim.width + 4, y: dim.height + 4))
-                path.closeSubpath()
-                context.fill(path, with: .color(color.opacity(alpha)))
-            }
+            drawNebulaBand(context: context, dim: dim, color: c1, alpha: 0.22, baseFrac: 0.55, amp: 7, phase: t * 0.7)
+            drawNebulaBand(context: context, dim: dim, color: c2, alpha: 0.30, baseFrac: 0.68, amp: 10, phase: t * 0.95 + 1.9)
+            drawNebulaBand(context: context, dim: dim, color: c1, alpha: 0.16, baseFrac: 0.80, amp: 5, phase: t * 1.2 + 3.8)
         }
+    }
+
+    private func drawNebulaBand(context: GraphicsContext, dim: CGSize, color: Color, alpha: Double, baseFrac: Double, amp: Double, phase: Double) {
+        var path = Path()
+        let baseY: CGFloat = dim.height * CGFloat(baseFrac)
+        path.move(to: CGPoint(x: -4, y: dim.height + 4))
+        var x: CGFloat = -4
+        while x <= dim.width + 4 {
+            let y: CGFloat = baseY + CGFloat(sin(Double(x) / 46 + phase)) * CGFloat(amp)
+            path.addLine(to: CGPoint(x: x, y: y))
+            x += 6
+        }
+        path.addLine(to: CGPoint(x: dim.width + 4, y: dim.height + 4))
+        path.closeSubpath()
+        context.fill(path, with: .color(color.opacity(alpha)))
     }
 
     private func aurora(_ size: CGSize, _ t: Double) -> some View {
         Canvas { context, dim in
             for lane in 0..<5 {
-                let bandW = dim.width / 7
-                let x0 = CGFloat(lane) * bandW * 1.25 + CGFloat(sin(t * 0.6 + Double(lane) * 1.3)) * 14
+                let bandW: CGFloat = dim.width / 7
+                let x0: CGFloat = CGFloat(lane) * bandW * 1.25 + CGFloat(sin(t * 0.6 + Double(lane) * 1.3)) * 14
                 let rect = CGRect(x: x0, y: -10, width: bandW, height: dim.height * (0.75 + 0.1 * CGFloat(sin(t * 0.8 + Double(lane)))))
-                context.fill(Path(rect), with: .linearGradient(Gradient(colors: [lane % 2 == 0 ? c1 : c2, Color.clear]), startPoint: CGPoint(x: rect.midX, y: rect.minY), endPoint: CGPoint(x: rect.midX, y: rect.maxY)))
+                let topColor: Color = lane % 2 == 0 ? c1 : c2
+                let shading = GraphicsContext.Shading.linearGradient(Gradient(colors: [topColor, Color.clear]), startPoint: CGPoint(x: rect.midX, y: rect.minY), endPoint: CGPoint(x: rect.midX, y: rect.maxY))
+                context.fill(Path(rect), with: shading)
             }
         }
         .opacity(0.55)
