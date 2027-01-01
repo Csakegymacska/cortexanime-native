@@ -20,6 +20,7 @@ struct CortexBootAnimation: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phase = 0.0
     @State private var finished = false
+    @State private var spin10 = 0.0
     var body: some View {
         ZStack {
             Color.cortexBlack.ignoresSafeArea()
@@ -32,6 +33,19 @@ struct CortexBootAnimation: View {
                         .frame(width:128,height:128)
                         .scaleEffect(0.92+phase*0.08)
                         .opacity(phase)
+                    // 10.0.0: forgodo szaggatott gyuru + sparkle-palya a logo korul
+                    Circle()
+                        .stroke(Color.cyan.opacity(0.55), style: StrokeStyle(lineWidth:1.5, dash:[6,10]))
+                        .frame(width:152,height:152)
+                        .rotationEffect(.degrees(spin10))
+                        .opacity(phase*0.85)
+                    ForEach(0..<6, id:\.self) { i in
+                        Image(systemName: i % 2 == 0 ? "sparkle" : "star.fill")
+                            .font(.system(size: i % 2 == 0 ? 11 : 8, weight:.bold))
+                            .foregroundStyle(i % 2 == 0 ? Color.cyan : Color.yellow)
+                            .offset(x: CGFloat(cos(Double(i)/6*2*Double.pi + spin10*0.0174533)*82), y: CGFloat(sin(Double(i)/6*2*Double.pi + spin10*0.0174533)*82))
+                            .opacity(phase*(0.35+0.65*abs(sin(spin10*0.06+Double(i)))))
+                    }
                     Image("CortexLogo").resizable().scaledToFit()
                         .frame(width:96,height:96)
                         .clipShape(RoundedRectangle(cornerRadius:22,style:.continuous))
@@ -49,6 +63,10 @@ struct CortexBootAnimation: View {
                     .fill(LinearGradient(colors:[.clear,Color.cortexPurple,Color.cyan,.clear],startPoint:.leading,endPoint:.trailing))
                     .frame(width:max(1,190*phase),height:2.5)
                     .opacity(phase > 0.35 ? 1 : 0)
+                Text("v\(WhatsNew.version)")
+                    .font(.system(size:11,weight:.bold,design:.monospaced))
+                    .foregroundStyle(Color.cortexText.opacity(0.5))
+                    .opacity(phase > 0.5 ? phase : 0)
             }
             .padding(.bottom,26)
         }
@@ -63,6 +81,7 @@ struct CortexBootAnimation: View {
                 finish(); return
             }
             withAnimation(.spring(response:0.55,dampingFraction:0.78)) { phase = 1 }
+            withAnimation(.linear(duration:2.4)) { spin10 = 360 }
             try? await Task.sleep(for:.milliseconds(1150))
             finish()
         }

@@ -16,12 +16,20 @@ struct LevelUpOverlay: View {
             Color.black.opacity(0.65).ignoresSafeArea().onTapGesture { close() }
             VStack(spacing: 14) {
                 ZStack {
+                    // 10.0.0: dekoracio-gyuru a szintszam korul
+                    DecorationArt(decoration: CortexDecoration.all.first { $0.id == "frame_galaxy" } ?? CortexDecoration.all[0], size: 168, animated: !reduceMotion)
+                        .frame(width: 168, height: 168)
+                        .opacity(shown ? 1 : 0)
                     Circle().fill(LinearGradient(colors: [Color.cortexPurple, .cyan], startPoint: .topLeading, endPoint: .bottomTrailing))
                         .frame(width: 92, height: 92)
                         .scaleEffect(shown ? 1 : 0.6)
                     Text("\(level)").font(.system(size: 40, weight: .black)).foregroundStyle(Color.cortexText)
                 }
                 Text("Level \(level)").font(.system(size: 26, weight: .black))
+                Text(XpTier10.name(forLevel: level)).font(.system(size: 11, weight: .black)).tracking(1.4).foregroundStyle(Color.cortexPurple)
+                if let milestone = XPMilestones10.all.first(where: { $0.level == level }) {
+                    Text("Milestone reached: \(milestone.rewardName) is now in your collection.").font(.caption.bold()).foregroundStyle(.yellow).multilineTextAlignment(.center)
+                }
                 Text("You reached a new level. Your credit reward is already in your balance.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 PrimaryButton(title: "Nice", icon: "sparkles") { close() }.frame(maxWidth: 220)

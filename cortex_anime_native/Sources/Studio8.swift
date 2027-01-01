@@ -410,6 +410,7 @@ struct ProfileHeader8: View {
     let signedIn: Bool
     var onSignIn: () -> Void = {}
     var dcDecoration: String? = nil
+    @ObservedObject private var bannerDeco10 = BannerDecorationStore.shared
 
     @ObservedObject private var studio = Studio8.shared
     @ObservedObject private var store = CreditStore.shared
@@ -454,6 +455,9 @@ struct ProfileHeader8: View {
                 ZStack {
                     ProfileBanner(raw: banner, height: studio.layout.bannerHeight)
                     ProfilePatternView8(pattern: studio.pattern, accent: accent)
+                    if let deco = bannerDeco10.equipped {
+                        BannerDecorationArt10(decoration: deco).frame(height: studio.layout.bannerHeight)
+                    }
                 }
                 .frame(height: studio.layout.bannerHeight)
                 .clipped()
@@ -498,6 +502,7 @@ struct ProfileHeader8: View {
             statusRow
             chips
             statRow
+            XpProgressBar10(store: store)
         }
         .frame(maxWidth: .infinity)
     }
@@ -526,6 +531,7 @@ struct ProfileHeader8: View {
             }
             chips
             statRow
+            XpProgressBar10(store: store)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

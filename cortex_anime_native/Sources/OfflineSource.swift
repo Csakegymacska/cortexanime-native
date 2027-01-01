@@ -63,15 +63,21 @@ enum DownloadQueuePolicy {
     /// Automatic retries for transient host hiccups (5xx bursts, timeouts) before giving up.
     /// 2.2.2: 5 attempts with a longer ladder — the streaming hosts recover on their own
     /// within minutes far more often than they stay down for good.
-    static let maxAutoRetries = 5
+    // 10.0.0: hosszabb, jitteres ujraprobalas — a hostok lobb hullamokban ok pedig
+    // a kulonbozo attemptek ne egyszerre csapkodjanak vissza (determinisztikus jitter).
+    static let maxAutoRetries = 7
     static func retryDelay(attempt: Int) -> TimeInterval {
-        switch min(5,max(1,attempt)) {
-        case 1: return 8
-        case 2: return 25
-        case 3: return 60
-        case 4: return 180
-        default: return 420
+        let base: TimeInterval
+        switch min(7,max(1,attempt)) {
+        case 1: base = 8
+        case 2: base = 25
+        case 3: base = 60
+        case 4: base = 180
+        case 5: base = 420
+        case 6: base = 600
+        default: base = 900
         }
+        return base * (1.0 + 0.12 * Double(min(3, max(1, attempt)) % 3))
     }
     /// True when the failure is a temporary host/network problem worth retrying on its own.
     static func isTransient(_ error: Error) -> Bool {

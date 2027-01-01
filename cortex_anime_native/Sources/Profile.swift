@@ -48,7 +48,7 @@ struct NativeProfile: View {
                     }
                 }.frame(maxWidth:.infinity).padding(.vertical,6)
             }.listRowBackground(Color.cortexPanel)
-            .task { _ = ProfileBadge.evaluate(store:store) }
+            .task { _ = ProfileBadge.evaluate(store:store); store.grantMilestones10() }
             .onChange(of: store.equipped) { value in
                 guard api.signedIn else { return }
                 Task { _ = try? await api.json("/api/user/profile", method: "PATCH", body: ["decoration": value]) }
@@ -76,6 +76,16 @@ struct NativeProfile: View {
                     }
                 }
                 .accessibilityIdentifier("profile.decorations")
+                NavigationLink { NativeBannerDecorationPicker() } label: {
+                    HStack {
+                        Label("Banner decorations", systemImage: "photo.on.rectangle.angled")
+                        Spacer()
+                        Text("\(CortexBannerDecoration.all.filter { BannerDecorationStore.shared.isOwned($0) }.count)/\(CortexBannerDecoration.all.count)")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("profile.bannerdeco")
                 NavigationLink { NativeStatsView() } label: { Label("Statistics & badges",systemImage:"chart.bar.fill") }
                     .accessibilityIdentifier("profile.stats")
                 NavigationLink { Studio8View() } label: { Label("Studio 8 · profile designer",systemImage:"slider.horizontal.3") }

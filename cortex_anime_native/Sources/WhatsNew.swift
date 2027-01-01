@@ -23,6 +23,16 @@ enum WhatsNew {
     /// Beépített tartalék — amíg a manifest nem jön meg, vagy ha az üres.
     static var items: [(symbol: String, title: String, detail: String)] {
         [
+            ("photo.on.rectangle.angled", "10.0.0 is here — banners & levels",
+             "244 animated banner decorations, level-milestone rewards, a reworked XP profile bar, a refreshed boot screen and stronger offline downloads."),
+            ("paintpalette.fill", "244 banner decorations",
+             "A whole new decoration layer for your profile banner: starfields, sakura rain, embers, nebula waves, aurora curtains, galaxy spins and more — buy them with credits in Profile, or earn exclusive ones by levelling up."),
+            ("star.fill", "Level milestone rewards",
+             "At levels 3, 5, 8, 12, 16, 20, 25 and 30 a decoration joins your collection automatically. The profile header now shows your tier — Spark, Rising Star, Comet, Nova, Supernova, Legend — and how far you are to the next level."),
+            ("arrow.down.circle.fill", "Offline downloads heal themselves",
+             "If the app restarts mid-download, the queue now resumes the transfer on its own instead of marking it failed. Retries also run longer (7 attempts, jittered backoff) and orphaned partial files are cleaned up automatically."),
+            ("play.circle.fill", "Boot screen, refreshed",
+             "The launch animation gets a spinning ring, orbiting sparkles and the version number."),
             ("sparkles", "9.0.0 is here — the mega update",
              "312 new decorations, a grown-up hero banner, four new home shelves and a long list of fixes. This is the big one."),
             ("paintpalette.fill", "312 new decorations",

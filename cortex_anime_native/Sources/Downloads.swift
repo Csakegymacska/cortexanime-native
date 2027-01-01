@@ -165,6 +165,19 @@ struct DownloadItem: Codable, Identifiable {
         let callbacks = backgroundCompletions.values; backgroundCompletions.removeAll()
         callbacks.forEach { $0() }
     }
+    /// 10.0.0: az indexbol mar nem hivatkozott, 1 napnal regebbi mediafajlok takaritasa
+    /// (crash-utan maradt reszleges fajlok helyet foglalnak, igy idonkent eltuntetjuk oket).
+    private func pruneOrphanMedia() {
+        let referenced = Set(items.flatMap { [$0.relativeLocation, $0.subtitlePath].compactMap { $0 } })
+        let folder = OfflineFiles.mediaFolder
+        guard let children = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else { return }
+        let cutoff = Date().addingTimeInterval(-86_400)
+        for url in children {
+            if let rel = OfflineFiles.relative(url), referenced.contains(rel) { continue }
+            if let modified = (try? url.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate), modified > cutoff { continue }
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
     private func eraseFiles(_ item: DownloadItem) {
         // 1.5.2: a saját HLS-csomag egy mappa — az egészet törölni kell, nem csak az indexet.
         try? FileManager.default.removeItem(at:hlsFolder(item.id))
@@ -207,12 +220,22 @@ struct DownloadItem: Codable, Identifiable {
                             (hls+direct).filter { $0.taskDescription == self.items[i].id.uuidString }.forEach { $0.resume() };self.items[i].state = "downloading"
                         }
                         if ["queued","resuming","downloading","paused","verifying"].contains(self.items[i].state),!active.contains(self.items[i].id.uuidString) {
-                            self.items[i].state = "failed";self.items[i].note = "The download was interrupted. Retry it online or remove it."
+                            // 10.0.0: az inditaskori megszakitast a sor magatol ujrainditja,
+                            // ha van anime-forrasa; a szandekosan szuneteltetett viszont marad az.
+                            if self.items[i].state == "paused" {
+                                self.items[i].note = "Paused. The old transfer is gone — tap Resume to restart it cleanly."
+                            } else if self.items[i].anime != nil {
+                                self.items[i].state = "queued";self.items[i].queueRequest = true
+                                self.items[i].retryAt = Date().addingTimeInterval(20)
+                                self.items[i].note = "Interrupted by a restart — the queue resumed it automatically."
+                            } else {
+                                self.items[i].state = "failed";self.items[i].note = "The download was interrupted. Retry it online or remove it."
+                            }
                         } else if self.items[i].state == "downloaded",self.localURL(self.items[i]) == nil {
                             self.items[i].state = "failed";self.items[i].note = "The saved video is missing or damaged. Use Download again to repair it."
                         }
                     }
-                    self.reconciled = true;_ = self.persist();self.kick()
+                    self.reconciled = true;_ = self.persist();self.pruneOrphanMedia();self.kick()
                 }
             }
         }
@@ -400,7 +423,16 @@ struct DownloadItem: Codable, Identifiable {
             let matches = (hls+direct).filter { $0.taskDescription == item.id.uuidString }
             Task { @MainActor in
                 guard self.items.first(where:{ $0.id == item.id })?.state == "resuming" else { return }
-                guard !matches.isEmpty else { self.updateID(item.id) { $0.state = "failed";$0.note = "The suspended transfer is no longer available. Retry it online." };self.kick();return }
+                guard !matches.isEmpty else {
+                    // 10.0.0: a felfuggesztett feladat elveszhet (app-ujrainditas) — ilyenkor
+                    // a letoltest friss forrassal a sorbol inditjuk ujra, nem bukik el.
+                    if self.items.first(where:{ $0.id == item.id })?.anime != nil {
+                        self.updateID(item.id) { $0.state = "queued";$0.queueRequest = true;$0.progress = 0;$0.note = "Restarting the transfer with a fresh source." }
+                    } else {
+                        self.updateID(item.id) { $0.state = "failed";$0.note = "The suspended transfer is no longer available. Retry it online." }
+                    }
+                    self.kick();return
+                }
                 self.updateID(item.id) { $0.state = "downloading" };matches.forEach { $0.resume() }
             }
         } }

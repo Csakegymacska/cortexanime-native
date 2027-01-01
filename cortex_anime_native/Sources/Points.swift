@@ -287,6 +287,26 @@ enum CreditEvent {
         persist()
     }
 
+    /// 10.0.0: szint-merfoldkov jutalmak — elert szintenkent egy dekoracio jar,
+    /// idempotens (a granted halmaz jegyzi, mi lett mar odaadva).
+    func grantMilestones10() {
+        let key = "xp.milestones.granted.v10"
+        var granted = Set(defaults.stringArray(forKey: key) ?? [])
+        var changed = false
+        for milestone in XPMilestones10.all where level >= milestone.level && !granted.contains(milestone.id) {
+            granted.insert(milestone.id)
+            changed = true
+            if !unlocked.contains(milestone.decorationID) {
+                unlocked.insert(milestone.decorationID)
+                transactions.insert(CreditTx(id: UUID(), amount: 0, note: "Level \(milestone.level) milestone: \(milestone.rewardName)", date: Date()), at: 0)
+            }
+        }
+        guard changed else { return }
+        defaults.set(Array(granted), forKey: key)
+        transactions = Array(transactions.prefix(60))
+        persist()
+    }
+
     private func persist() {
         defaults.set(balance, forKey: "credits.balance")
         defaults.set(lifetime, forKey: "credits.lifetime")
