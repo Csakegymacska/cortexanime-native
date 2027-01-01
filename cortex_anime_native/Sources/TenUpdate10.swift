@@ -489,19 +489,24 @@ struct BannerDecorationArt10: View {
 
     // MARK: - 11.0.0 PRISM premium styles (reteges melyseg + feny)
 
+    private func nebulaCloudBlob(_ i: Int, _ size: CGSize, _ t: Double) -> some View {
+        let bx = seed(i, 11) * Double(size.width)
+        let by = seed(i, 12) * Double(size.height)
+        let wdt: CGFloat = 120 + CGFloat(seed(i, 13)) * 190
+        let driftX: CGFloat = CGFloat(sin(t * (0.16 + seed(i, 14) * 0.1) + Double(i) * 1.9)) * 26
+        let driftY: CGFloat = CGFloat(cos(t * (0.13 + seed(i, 15) * 0.08) + Double(i) * 2.6)) * 12
+        let even = i % 2 == 0
+        let fillColor: Color = even ? c1.opacity(0.20) : c2.opacity(0.17)
+        let glowColor: Color = even ? c1 : c2
+        return Ellipse().fill(fillColor)
+            .frame(width: wdt, height: wdt * 0.42)
+            .position(x: CGFloat(bx) + driftX, y: CGFloat(by) + driftY)
+            .shadow(color: glowColor, radius: 46)
+    }
+
     private func nebulaClouds(_ size: CGSize, _ t: Double) -> some View {
         ZStack {
-            ForEach(0..<7, id: \.self) { i in
-                let bx = seed(i, 11) * Double(size.width)
-                let by = seed(i, 12) * Double(size.height)
-                let wdt: CGFloat = 120 + CGFloat(seed(i, 13)) * 190
-                let driftX: CGFloat = CGFloat(sin(t * (0.16 + seed(i, 14) * 0.1) + Double(i) * 1.9)) * 26
-                let driftY: CGFloat = CGFloat(cos(t * (0.13 + seed(i, 15) * 0.08) + Double(i) * 2.6)) * 12
-                Ellipse().fill(i % 2 == 0 ? c1.opacity(0.20) : c2.opacity(0.17))
-                    .frame(width: wdt, height: wdt * 0.42)
-                    .position(x: CGFloat(bx) + driftX, y: CGFloat(by) + driftY)
-                    .shadow(color: i % 2 == 0 ? c1 : c2, radius: 46)
-            }
+            ForEach(0..<7, id: \.self) { i in nebulaCloudBlob(i, size, t) }
             ForEach(0..<26, id: \.self) { i in
                 let x = CGFloat(seed(i, 1)) * size.width
                 let y = CGFloat(seed(i, 2)) * size.height
@@ -514,44 +519,56 @@ struct BannerDecorationArt10: View {
         }
     }
 
+    private func starfallStreak(_ i: Int, _ size: CGSize, _ t: Double) -> some View {
+        let layer = i % 3
+        let speed = (90.0 + seed(i, 4) * 60.0) * (0.55 + Double(layer) * 0.5)
+        let span = Double(size.width) + 160
+        let x = fmod(seed(i, 1) * span + t * speed, span) - 80
+        let y = seed(i, 2) * Double(size.height) * 0.85 + fmod(x, 90.0) * 0.42
+        let len: CGFloat = 22 + CGFloat(layer) * 20 + CGFloat(seed(i, 3)) * 16
+        let headA: Double = 0.35 + Double(layer) * 0.28
+        let grad = LinearGradient(colors: [Color.white.opacity(headA), c2.opacity(0.05)], startPoint: .leading, endPoint: .trailing)
+        let glow: Color = layer == 2 ? c2.opacity(0.8) : c2.opacity(0.3)
+        let glowR: CGFloat = layer == 2 ? 5 : 2
+        let hgt: CGFloat = 1 + CGFloat(layer) * 0.9
+        return Capsule().fill(grad)
+            .frame(width: len, height: hgt)
+            .position(x: CGFloat(x), y: CGFloat(y))
+            .rotationEffect(.degrees(24))
+            .shadow(color: glow, radius: glowR)
+    }
+
     private func starfallRain(_ size: CGSize, _ t: Double) -> some View {
         ZStack {
-            ForEach(0..<48, id: \.self) { i in
-                let layer = i % 3
-                let speed = (90.0 + seed(i, 4) * 60.0) * (0.55 + Double(layer) * 0.5)
-                let span = Double(size.width) + 160
-                let x = fmod(seed(i, 1) * span + t * speed, span) - 80
-                let y = seed(i, 2) * Double(size.height) * 0.85 + fmod(x, 90.0) * 0.42
-                let len: CGFloat = 22 + CGFloat(layer) * 20 + CGFloat(seed(i, 3)) * 16
-                let headA: Double = 0.35 + Double(layer) * 0.28
-                Capsule().fill(LinearGradient(colors: [Color.white.opacity(headA), c2.opacity(0.05)], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: len, height: 1 + CGFloat(layer) * 0.9)
-                    .position(x: CGFloat(x), y: CGFloat(y))
-                    .rotationEffect(.degrees(24))
-                    .shadow(color: c2.opacity(layer == 2 ? 0.8 : 0.3), radius: layer == 2 ? 5 : 2)
-            }
+            ForEach(0..<48, id: \.self) { i in starfallStreak(i, size, t) }
         }
+    }
+
+    private func sakuraPetal(_ i: Int, _ size: CGSize, _ t: Double, _ gust: Double) -> some View {
+        let layer = i % 3
+        let speed = (14.0 + seed(i, 4) * 18.0) * (0.5 + Double(layer) * 0.55)
+        let span = Double(size.height) + 30
+        let y = fmod(seed(i, 2) * span + t * speed, span) - 15
+        let x = seed(i, 1) * Double(size.width) + sin(t * (0.8 + Double(layer) * 0.3) + Double(i) * 1.7) * (10 + Double(layer) * 7) + gust * (0.4 + Double(layer) * 0.3)
+        let petalW: CGFloat = 5 + CGFloat(layer) * 3.5 + CGFloat(seed(i, 5)) * 3
+        let alpha: Double = 0.35 + Double(layer) * 0.25
+        let rot: Double = seed(i, 6) * 360 + t * (24 + Double(layer) * 22 + seed(i, 7) * 30)
+        let grad = LinearGradient(colors: [c1, c2], startPoint: .topLeading, endPoint: .bottomTrailing)
+        let glow: Color = layer == 2 ? c1.opacity(0.5) : Color.clear
+        let glowR: CGFloat = layer == 2 ? 5 : 0
+        return RoundedRectangle(cornerRadius: 5)
+            .fill(grad)
+            .frame(width: petalW, height: petalW * 0.62)
+            .position(x: CGFloat(x), y: CGFloat(y))
+            .rotationEffect(.degrees(rot))
+            .opacity(alpha)
+            .shadow(color: glow, radius: glowR)
     }
 
     private func sakuraStorm(_ size: CGSize, _ t: Double) -> some View {
         let gust = sin(t * 0.23) * 22
         return ZStack {
-            ForEach(0..<30, id: \.self) { i in
-                let layer = i % 3
-                let speed = (14.0 + seed(i, 4) * 18.0) * (0.5 + Double(layer) * 0.55)
-                let span = Double(size.height) + 30
-                let y = fmod(seed(i, 2) * span + t * speed, span) - 15
-                let x = seed(i, 1) * Double(size.width) + sin(t * (0.8 + Double(layer) * 0.3) + Double(i) * 1.7) * (10 + Double(layer) * 7) + gust * (0.4 + Double(layer) * 0.3)
-                let petalW: CGFloat = 5 + CGFloat(layer) * 3.5 + CGFloat(seed(i, 5)) * 3
-                let alpha: Double = 0.35 + Double(layer) * 0.25
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(LinearGradient(colors: [c1, c2], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: petalW, height: petalW * 0.62)
-                    .position(x: CGFloat(x), y: CGFloat(y))
-                    .rotationEffect(.degrees(seed(i, 6) * 360 + t * (24 + Double(layer) * 22 + seed(i, 7) * 30)))
-                    .opacity(alpha)
-                    .shadow(color: layer == 2 ? c1.opacity(0.5) : Color.clear, radius: layer == 2 ? 5 : 0)
-            }
+            ForEach(0..<30, id: \.self) { i in sakuraPetal(i, size, t, gust) }
         }
     }
 
