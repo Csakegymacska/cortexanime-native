@@ -83,6 +83,7 @@ struct PlayerGestureView: UIViewRepresentable {
     var scrubTo: (Double) -> Void
     var scrubEnd: () -> Void
     var hud: (PlayerHUDKind) -> Void
+    var swipeDown: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -103,6 +104,10 @@ struct PlayerGestureView: UIViewRepresentable {
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
         pan.maximumNumberOfTouches = 1
         view.addGestureRecognizer(pan)
+
+        let swipeDown = UISwipeGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSwipeDown(_:)))
+        swipeDown.direction = .down
+        view.addGestureRecognizer(swipeDown)
 
         SystemVolumeController.shared.attach(to: view)
         context.coordinator.hostView = view
@@ -130,6 +135,11 @@ struct PlayerGestureView: UIViewRepresentable {
         @objc func handleSingleTap(_ gr: UITapGestureRecognizer) {
             guard gr.state == .ended else { return }
             parent.toggleChrome()
+        }
+
+        @objc func handleSwipeDown(_ gr: UISwipeGestureRecognizer) {
+            guard gr.state == .ended else { return }
+            parent.swipeDown()
         }
 
         @objc func handleDoubleTap(_ gr: UITapGestureRecognizer) {

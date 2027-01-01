@@ -259,23 +259,34 @@ struct NativeTV: View {
 
     private func nowCard(_ item: CortexTVItem) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 14) {
+            ZStack(alignment: .bottomLeading) {
                 AnimeArtwork(url: coverURL(item))
-                    .frame(width: 76, height: 112)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .frame(height: 190)
+                LinearGradient(colors: [.clear, Color.black.opacity(0.55), Color.black.opacity(0.92)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 190)
                 VStack(alignment: .leading, spacing: 6) {
-                    SectionHeading(title: AppLanguage.text(en: "Now Playing", hu: "Most megy"))
+                    HStack(spacing: 8) {
+                        Text("LIVE")
+                            .font(.system(size: 10, weight: .black))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.red, in: Capsule())
+                        Text(AppLanguage.text(en: "NOW PLAYING", hu: "MOST MEGY"))
+                            .font(.system(size: 10, weight: .black)).tracking(1.4)
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
                     Text(item.title)
-                        .font(.system(size: 17, weight: .black))
-                        .lineLimit(3)
-                    Text("\(clock(item.startedAt)) – \(clock(item.endsAt))")
-                        .font(.caption)
-                        .foregroundStyle(Color.cortexText.opacity(0.55))
-                    Text(kindLabel(item))
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.cortexPurple)
+                        .font(.system(size: 21, weight: .black))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                    Text("\(clock(item.startedAt)) – \(clock(item.endsAt)) · \(kindLabel(item))")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.82))
                 }
+                .padding(14)
             }
+            .clipShape(RoundedRectangle(cornerRadius: 16))
             progressBar(item)
             HStack(spacing: 8) {
                 Text(remainingText(item))
@@ -296,7 +307,7 @@ struct NativeTV: View {
                     .foregroundStyle(.red)
             }
         }
-        .padding(16)
+        .padding(12)
         .background(Color.cortexPanel, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.cortexPurple.opacity(0.35)))
         .accessibilityIdentifier("tv.nowCard")
@@ -318,7 +329,7 @@ struct NativeTV: View {
                 Text(item.title)
                     .font(.subheadline.weight(.bold))
                     .lineLimit(2)
-                Text(kindLabel(item))
+                Text(startsInText(item).map { "\(kindLabel(item)) · \($0)" } ?? kindLabel(item))
                     .font(.caption)
                     .foregroundStyle(Color.cortexText.opacity(0.55))
                     .lineLimit(1)
@@ -347,7 +358,7 @@ struct NativeTV: View {
                     .frame(width: geometry.size.width * fraction)
             }
         }
-        .frame(height: 5)
+        .frame(height: 6)
     }
 
     private func upNext(_ items: [CortexTVItem]) -> some View {
@@ -388,10 +399,18 @@ struct NativeTV: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(Color.red, in: Capsule())
+            } else if let rel = startsInText(item) {
+                Text(rel)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.cortexPurple)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.cortexPurple.opacity(0.16), in: Capsule())
+                    .lineLimit(1)
             }
         }
         .padding(12)
-        .background(Color.cortexPanel, in: RoundedRectangle(cornerRadius: 16))
+        .background(live ? Color.red.opacity(0.13) : Color.cortexPanel, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(live ? Color.red.opacity(0.5) : .clear, lineWidth: 1))
     }
 
@@ -462,6 +481,20 @@ struct NativeTV: View {
         guard item.dur > 0 else { return 0 }
         let elapsed = tick.timeIntervalSince1970 - item.startedAt / 1000
         return CGFloat(min(1, max(0, elapsed / item.dur)))
+    }
+
+    private func startsInText(_ item: CortexTVItem) -> String? {
+        let nowS = tick.timeIntervalSince1970
+        let startS = item.startedAt / 1000
+        let endS = item.endsAt / 1000
+        if nowS >= endS { return nil }
+        if nowS >= startS { return AppLanguage.text(en: "On now", hu: "Most megy") }
+        let mins = Int((startS - nowS) / 60)
+        if mins < 1 { return AppLanguage.text(en: "starting now", hu: "most indul") }
+        if mins < 60 { return AppLanguage.text(en: "in \(mins) min", hu: "\(mins) perc múlva") }
+        let h = mins / 60
+        let m = mins % 60
+        return AppLanguage.text(en: "in \(h)h \(m)m", hu: "\(h) ó \(m) p múlva")
     }
 
     private func remainingText(_ item: CortexTVItem) -> String {
