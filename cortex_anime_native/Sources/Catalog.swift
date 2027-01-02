@@ -113,7 +113,15 @@ struct StreamInfo: Decodable {
     private let cache = FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("native-catalog-v1.json")
     private struct Snapshot: Codable { let trending: [Anime], seasonal: [Anime], titles: [Anime], date: Date; let source: String?; let backup: Bool? }
     init(api: APIClient) { self.api = api
-        if let data = try? Data(contentsOf:cache),let snapshot = try? JSONDecoder().decode(Snapshot.self,from:data) { trending = snapshot.trending; seasonal = snapshot.seasonal;titles = snapshot.titles;updated = snapshot.date;metadataSource = snapshot.source ?? "AniList";backupMetadata = snapshot.backup ?? false;savedData = true }
+        // 12.0.3 PERF: a snapshot JSON-dekódolás háttérszálon — indításkor
+        // a főszál szabad marad (korábban a teljes cache-t ott parseolta).
+        let cacheURL = cache
+        Task { [weak self] in
+            guard let data = try? Data(contentsOf:cacheURL) else { return }
+            let snapshot = await Task.detached(priority: .utility) { try? JSONDecoder().decode(Snapshot.self,from:data) }.value
+            guard let snapshot else { return }
+            self?.trending = snapshot.trending;self?.seasonal = snapshot.seasonal;self?.titles = snapshot.titles;self?.updated = snapshot.date;self?.metadataSource = snapshot.source ?? "AniList";self?.backupMetadata = snapshot.backup ?? false;self?.savedData = true
+        }
     }
     static var fixture: Bool {
         #if DEBUG
@@ -135,7 +143,14 @@ struct StreamInfo: Decodable {
             trending = tr.compactMap { Anime(json:$0) };seasonal = se.compactMap { Anime(json:$0) };updated = Date();metadataSource = api.metadataSource;backupMetadata = api.metadataUsingBackup;savedData = false;error = nil
             }
         } catch { savedData = !trending.isEmpty;guard !(error is CancellationError),!Task.isCancelled else { return };networkUnavailable = Connectivity.isNetworkFailure(error);self.error = error.localizedDescription }
-        do { let data = try await api.data("/api/hu-catalog");if let rows = try JSONSerialization.jsonObject(with:data) as? [[String:Any]] { titles = rows.compactMap { Anime(json:$0) } } } catch { if titles.isEmpty,!(error is CancellationError),!Task.isCancelled { self.error = error.localizedDescription } }
+        do { let data = try await api.data("/api/hu-catalog")
+            // 12.0.3 PERF: a HU-katalógus parse-olása háttérszálon.
+            let decodedTitles = await Task.detached(priority: .utility) { [data] in
+                guard let rows = try? JSONSerialization.jsonObject(with:data) as? [[String:Any]] else { return [Anime]() }
+                return rows.compactMap { Anime(json:$0) }
+            }.value
+            if !decodedTitles.isEmpty { titles = decodedTitles }
+        } catch { if titles.isEmpty,!(error is CancellationError),!Task.isCancelled { self.error = error.localizedDescription } }
         await CortexTVLiveStore.refresh(api: api)
         if let updated,let data = try? JSONEncoder().encode(Snapshot(trending:trending,seasonal:seasonal,titles:titles,date:updated,source:metadataSource,backup:backupMetadata)) { try? data.write(to:cache,options:.atomic) }
     }

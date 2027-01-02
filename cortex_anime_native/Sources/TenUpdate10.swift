@@ -501,7 +501,7 @@ struct BannerDecorationArt10: View {
         return Ellipse().fill(fillColor)
             .frame(width: wdt, height: wdt * 0.42)
             .position(x: CGFloat(bx) + driftX, y: CGFloat(by) + driftY)
-            .shadow(color: glowColor, radius: 46)
+            
     }
 
     private func nebulaClouds(_ size: CGSize, _ t: Double) -> some View {
@@ -535,7 +535,7 @@ struct BannerDecorationArt10: View {
             .frame(width: len, height: hgt)
             .position(x: CGFloat(x), y: CGFloat(y))
             .rotationEffect(.degrees(24))
-            .shadow(color: glow, radius: glowR)
+            
     }
 
     private func starfallRain(_ size: CGSize, _ t: Double) -> some View {
@@ -562,7 +562,7 @@ struct BannerDecorationArt10: View {
             .position(x: CGFloat(x), y: CGFloat(y))
             .rotationEffect(.degrees(rot))
             .opacity(alpha)
-            .shadow(color: glow, radius: glowR)
+            
     }
 
     private func sakuraStorm(_ size: CGSize, _ t: Double) -> some View {
@@ -587,7 +587,7 @@ struct BannerDecorationArt10: View {
             .frame(width: r * 2, height: r * 2)
             .position(x: CGFloat(x), y: CGFloat(y))
             .opacity(alpha)
-            .shadow(color: c1, radius: glowR)
+            
     }
 
     private func phoenixEmbers(_ size: CGSize, _ t: Double) -> some View {
@@ -616,7 +616,7 @@ struct BannerDecorationArt10: View {
                     .position(x: CGFloat(x), y: CGFloat(y))
                     .rotationEffect(.degrees(45 + seed(i, 5) * 40 + t * (8 + seed(i, 6) * 14)))
                     .opacity(0.35 + glint * 0.55)
-                    .shadow(color: c2, radius: glint > 0.85 ? 6 : 2)
+                    
             }
         }
     }
@@ -635,11 +635,11 @@ struct BannerDecorationArt10: View {
             }
             Circle().fill(c2.opacity(0.30)).frame(width: 74, height: 74)
                 .position(x: CGFloat(moonX), y: CGFloat(moonY))
-                .shadow(color: c2, radius: 30)
+                
             Circle().fill(LinearGradient(colors: [Color.white, c2], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .frame(width: 34, height: 34)
                 .position(x: CGFloat(moonX), y: CGFloat(moonY))
-                .shadow(color: c2.opacity(0.8), radius: 14)
+                
             ForEach(0..<9, id: \.self) { i in
                 let bank = i % 3
                 let speed = 6.0 + Double(bank) * 5.0 + seed(i, 4) * 5.0
@@ -650,7 +650,7 @@ struct BannerDecorationArt10: View {
                 Ellipse().fill(Color.white.opacity(0.07 + Double(bank) * 0.035))
                     .frame(width: wdt, height: wdt * 0.26)
                     .position(x: CGFloat(x), y: CGFloat(y))
-                    .shadow(color: c1, radius: 22)
+                    
             }
         }
     }
@@ -665,7 +665,7 @@ struct BannerDecorationArt10: View {
                     .frame(width: r, height: r)
                     .position(x: x, y: y)
                     .opacity(0.3 + 0.7 * abs(sin(t * 1.4 + Double(i) * 1.7)))
-                    .shadow(color: c1.opacity(0.8), radius: 3)
+                    
                 if i % 3 == 0 {
                     Capsule().fill(Color.white.opacity(0.85)).frame(width: r * 5, height: 1.2).position(x: x, y: y)
                     Capsule().fill(Color.white.opacity(0.85)).frame(width: r * 5, height: 1.2).position(x: x, y: y).rotationEffect(.degrees(90))
@@ -703,7 +703,7 @@ struct BannerDecorationArt10: View {
                     .frame(width: CGFloat(r), height: CGFloat(r))
                     .position(x: CGFloat(x), y: CGFloat(y))
                     .opacity(0.35 + 0.65 * abs(sin(t * 2.2 + Double(i) * 2.7)))
-                    .shadow(color: c1, radius: 4)
+                    
             }
         }
     }
@@ -767,7 +767,7 @@ struct BannerDecorationArt10: View {
                 }
             }, with: .color(Color.white.opacity(0.16)), lineWidth: 1.1)
         }
-        .shadow(color: c1.opacity(0.5), radius: 1)
+        
     }
 
     private func swirl(_ size: CGSize, _ t: Double) -> some View {
@@ -783,7 +783,7 @@ struct BannerDecorationArt10: View {
                     .rotationEffect(.degrees(Double(i) * 30 + t * 26))
                     .opacity(0.8)
             }
-            Circle().fill(c2).frame(width: 10, height: 10).position(x: CGFloat(cx), y: CGFloat(cy)).shadow(color: c1, radius: 10)
+            Circle().fill(c2).frame(width: 10, height: 10).position(x: CGFloat(cx), y: CGFloat(cy))
         }
     }
 
@@ -792,9 +792,9 @@ struct BannerDecorationArt10: View {
         let maxR = Double(min(size.width, size.height)) * 0.52
         return ZStack {
             Ellipse().fill(c1.opacity(0.16)).frame(width: size.width * 0.55, height: size.height * 1.5)
-                .position(x: CGFloat(cx), y: CGFloat(cy)).shadow(color: c1, radius: 42)
+                .position(x: CGFloat(cx), y: CGFloat(cy))
             Ellipse().fill(c2.opacity(0.12)).frame(width: size.width * 0.34, height: size.height * 1.1)
-                .position(x: CGFloat(cx - maxR * 0.7), y: CGFloat(cy + 6)).shadow(color: c2, radius: 34)
+                .position(x: CGFloat(cx - maxR * 0.7), y: CGFloat(cy + 6))
             ForEach(0..<44, id: \.self) { i in
                 let frac = seed(i, 1)
                 let a = frac * 5.2 * Double.pi + t * (0.5 - frac * 0.3)
@@ -804,9 +804,9 @@ struct BannerDecorationArt10: View {
                     .frame(width: CGFloat(1.2 + frac * 2.4), height: CGFloat(1.2 + frac * 2.4))
                     .position(x: CGFloat(cx + cos(a) * r * 1.7), y: CGFloat(cy + sin(a) * r * 0.6))
                     .opacity(tw * (1.05 - frac * 0.55))
-                    .shadow(color: c1.opacity(0.7), radius: 3)
+                    
             }
-            Circle().fill(c1).frame(width: 14, height: 14).position(x: CGFloat(cx), y: CGFloat(cy)).shadow(color: c2, radius: 14)
+            Circle().fill(c1).frame(width: 14, height: 14).position(x: CGFloat(cx), y: CGFloat(cy))
         }
     }
 
@@ -814,7 +814,7 @@ struct BannerDecorationArt10: View {
         ZStack(alignment: .top) {
             LinearGradient(colors: [Color.white.opacity(0.5), Color.white.opacity(0.12), .clear], startPoint: .top, endPoint: .bottom)
                 .frame(height: size.height * 0.62)
-                .shadow(color: c1.opacity(0.6), radius: 6)
+                
             ForEach(0..<22, id: \.self) { i in
                 let x = CGFloat(seed(i, 1)) * size.width
                 let y = CGFloat(seed(i, 2)) * size.height * 0.55
@@ -840,7 +840,7 @@ struct BannerDecorationArt10: View {
                     .frame(width: 5 + CGFloat(seed(i, 4)) * 5, height: CGFloat(h))
                     .position(x: x, y: CGFloat(Double(size.height) - h / 2))
                     .opacity(0.75)
-                    .shadow(color: c1, radius: 5)
+                    
             }
         }
         .frame(height: size.height)
@@ -1093,7 +1093,7 @@ struct XpProgressBar10: View {
                     Capsule().fill(Color.white.opacity(0.08)).frame(height: 8)
                     Capsule().fill(LinearGradient(colors: [Color.cortexPurple, .cyan], startPoint: .leading, endPoint: .trailing))
                         .frame(width: max(10, geo.size.width * CGFloat(store.levelProgress)), height: 8)
-                        .shadow(color: Color.cortexPurple.opacity(0.55), radius: 4)
+                        
                 }
             }.frame(height: 8)
             HStack {

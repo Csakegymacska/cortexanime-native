@@ -1363,14 +1363,17 @@ struct NativeAvatar: View {
     var animated = true
     var dcDecoration: String? = nil
 
-    private var image: UIImage? {
-        guard let raw, raw.hasPrefix("data:image/"), let comma = raw.firstIndex(of: ","),
-              let data = Data(base64Encoded: String(raw[raw.index(after: comma)...])), data.count <= 600_000 else { return nil }
+    // 12.0.3 PERF: a base64-avatar dekódolása egyszer történik (korábban
+    // minden render újradekódolta a teljes adatot).
+    @State private var decodedImage: UIImage?
+
+    private static func decodeDataImage(_ raw: String?) -> UIImage? {
+        guard let raw, raw.hasPrefix("data:image/"), let comma = raw.firstIndex(of: ","), let data = Data(base64Encoded: String(raw[raw.index(after: comma)...])), data.count <= 600_000 else { return nil }
         return UIImage(data: data)
     }
 
     @ViewBuilder private var avatarImage: some View {
-        if let image { Image(uiImage: image).resizable().scaledToFill() }
+        if let decodedImage { Image(uiImage: decodedImage).resizable().scaledToFill() }
         else if let url = Anime.imageURL(raw) {
             if url.pathExtension.lowercased() == "gif" { AnimatedRemoteImage(url: url) }
             else { AnimeArtwork(url: url) }
@@ -1410,6 +1413,7 @@ struct NativeAvatar: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
+        .task(id: raw) { decodedImage = Self.decodeDataImage(raw) }
         .accessibilityHidden(true)
     }
 }

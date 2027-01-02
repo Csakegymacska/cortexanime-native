@@ -180,10 +180,19 @@ private final class WindowTapTarget: NSObject {
 enum SeasonFX {
     struct Overlay: View {
         @ObservedObject private var bursts = SeasonFXBursts.shared
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        // 12.0.3 PERF: ha a mozgás ki van kapcsolva (vagy Reduce Motion van),
+        // az óra álljon — korábban a fagyasztott kép is folyamatosan újrarajzolódott.
+        private var fxPaused: Bool {
+            let motionOn = UserDefaults.standard.object(forKey: MotionSettings.key) as? Bool ?? true
+            return !motionOn || reduceMotion
+        }
 
         var body: some View {
-            // 12.0.0 PERF: 20fps elég a hulló részecskékhez (korábban 60fps, minden képernyőn újrarajzolt).
-            TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
+            // 12.0.3 PERF: 12fps, shadow-filter nélkül — a blur-szűrős 20fps-es
+            // teljes képernyős Canvas volt a folyamatos lag/GPU-terhelés fő oka.
+            TimelineView(.animation(minimumInterval: 1.0 / 12.0, paused: fxPaused)) { timeline in
                 Self.canvas(date: timeline.date, bursts: bursts.bursts)
             }
             .allowsHitTesting(false)
@@ -333,7 +342,6 @@ enum SeasonFX {
                     let L = layers[li]
                     let n = max(1, Int((count * L.portion).rounded()))
                     let depth = 0.6 + 0.35 * Double(li)
-                    context.addFilter(.shadow(color: Color(red: 0.667, green: 0.843, blue: 1).opacity(0.35 + 0.3 * Double(li) / 2), radius: 3 + 6 * Double(li), x: 0, y: 0))
                     for i in 0..<n {
                         let seed = i * 977 + li * 131 + 17
                         let s1 = seeded(seed, 1), s2 = seeded(seed, 2), s3 = seeded(seed, 3), s4 = seeded(seed, 4), s5 = seeded(seed, 5), s6 = seeded(seed, 6)
@@ -379,7 +387,6 @@ enum SeasonFX {
                         let radius = progress * (46 + seeded(seed, 9) * 44)
                         let alpha = (1 - progress) * 0.9
                         let drop = progress * progress * 18
-                        context.addFilter(.shadow(color: color.opacity(0.5), radius: 4, x: 0, y: 0))
                         for j in 0..<16 {
                             let ang = Double(j) / 16 * 2 * .pi + Double(seed)
                             var line = Path()
@@ -421,7 +428,6 @@ enum SeasonFX {
                 for li in 0..<layers.count {
                     let L = layers[li]
                     let n = max(1, Int((count * L.portion).rounded()))
-                    context.addFilter(.shadow(color: Color.pink.opacity(0.4 + 0.3 * Double(li) / 2), radius: 3 + 5 * Double(li), x: 0, y: 0))
                     for i in 0..<n {
                         let seed = i * 613 + li * 131 + 31
                         let s1 = seeded(seed, 1), s2 = seeded(seed, 2), s3 = seeded(seed, 3), s4 = seeded(seed, 4)
@@ -455,7 +461,6 @@ enum SeasonFX {
                 for li in 0..<layers.count {
                     let L = layers[li]
                     let n = max(1, Int((count * L.portion).rounded()))
-                    context.addFilter(.shadow(color: Color(red: 0.59, green: 0.35, blue: 1).opacity(0.35 + 0.3 * Double(li) / 2), radius: 3 + 5 * Double(li), x: 0, y: 0))
                     for i in 0..<n {
                         let seed = i * 719 + li * 149 + 37
                         let s1 = seeded(seed, 1), s2 = seeded(seed, 2), s3 = seeded(seed, 3), s4 = seeded(seed, 4)
@@ -487,7 +492,6 @@ enum SeasonFX {
                 for li in 0..<layers.count {
                     let L = layers[li]
                     let n = max(1, Int((count * L.portion).rounded()))
-                    context.addFilter(.shadow(color: Color.orange.opacity(0.3 + 0.2 * Double(li) / 2), radius: 3 + 4 * Double(li), x: 0, y: 0))
                     for i in 0..<n {
                         let seed = i * 811 + li * 167 + 41
                         let s1 = seeded(seed, 1), s2 = seeded(seed, 2), s3 = seeded(seed, 3), s4 = seeded(seed, 4), s5 = seeded(seed, 5)
@@ -525,7 +529,6 @@ enum SeasonFX {
                 for li in 0..<layers.count {
                     let L = layers[li]
                     let n = max(1, Int((count * L.portion).rounded()))
-                    context.addFilter(.shadow(color: Color.pink.opacity(0.3 + 0.3 * Double(li) / 2), radius: 3 + 5 * Double(li), x: 0, y: 0))
                     for i in 0..<n {
                         let seed = i * 907 + li * 173 + 43
                         let s1 = seeded(seed, 1), s2 = seeded(seed, 2), s3 = seeded(seed, 3), s4 = seeded(seed, 4), s5 = seeded(seed, 5)
@@ -562,7 +565,6 @@ enum SeasonFX {
                 for li in 0..<layers.count {
                     let L = layers[li]
                     let n = max(1, Int((count * L.portion).rounded()))
-                    context.addFilter(.shadow(color: Color.yellow.opacity(0.4 + 0.3 * Double(li) / 2), radius: 4 + 5 * Double(li), x: 0, y: 0))
                     for i in 0..<n {
                         let seed = i * 1013 + li * 181 + 47
                         let s1 = seeded(seed, 1), s2 = seeded(seed, 2), s3 = seeded(seed, 3), s4 = seeded(seed, 4)

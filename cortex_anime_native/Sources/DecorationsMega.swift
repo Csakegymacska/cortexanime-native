@@ -83,9 +83,9 @@ struct MegaDecorationArt: View {
             }
             .stroke(c2.opacity(0.8), lineWidth: max(1.2, size * 0.02))
             .rotationEffect(.degrees(-t * 13))
-            .shadow(color: c1.opacity(0.6), radius: size * 0.04)
+            
         }
-        .shadow(color: c1.opacity(0.45), radius: size * 0.05)
+        
     }
 
     private var planetOrbit: some View {
@@ -101,17 +101,17 @@ struct MegaDecorationArt: View {
                 Circle().fill(c1.opacity(0.85 - Double(i) * 0.12))
                     .frame(width: dot, height: dot)
                     .offset(x: CGFloat(cos(a)) * pr, y: CGFloat(sin(a)) * pr)
-                    .shadow(color: c1, radius: size * 0.03)
+                    
             }
             Circle().fill(LinearGradient(colors: [c1, c2], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .frame(width: size * 0.20, height: size * 0.20)
                 .offset(x: CGFloat(cos(pa)) * pr, y: CGFloat(sin(pa)) * pr)
-                .shadow(color: c1.opacity(0.7), radius: size * 0.05)
+                
             let ma = -t * 0.9 + 2.2
             Circle().fill(Color.white)
                 .frame(width: size * 0.07, height: size * 0.07)
                 .offset(x: CGFloat(cos(ma)) * radius * 1.34, y: CGFloat(sin(ma)) * radius * 1.34)
-                .shadow(color: c2, radius: size * 0.03)
+                
             Circle().stroke(c1.opacity(0.35), lineWidth: 1).padding(-size * 0.035)
         }
     }
@@ -121,7 +121,7 @@ struct MegaDecorationArt: View {
             Circle().strokeBorder(LinearGradient(colors: [c1, c2, c1], startPoint: .leading, endPoint: .trailing), lineWidth: max(2, size * 0.03))
                 .padding(-size * 0.05)
                 .rotationEffect(.degrees(t * 9))
-                .shadow(color: c1.opacity(0.55), radius: size * 0.05)
+                
             ForEach(0..<14, id: \.self) { i in
                 let flick = 0.8 + 0.35 * sin(t * 2.4 + Double(i) * 1.9)
                 Ellipse()
@@ -129,7 +129,7 @@ struct MegaDecorationArt: View {
                     .frame(width: size * 0.07, height: size * 0.17 * flick)
                     .offset(y: -radius - size * 0.09)
                     .rotationEffect(.degrees(Double(i) / 14 * 360 + t * 14 + Double(i) * 1.5))
-                    .shadow(color: c1.opacity(0.65), radius: size * 0.035)
+                    
             }
             ForEach(0..<10, id: \.self) { i in
                 let a = t * 0.8 + Double(i) / 10 * 2 * Double.pi
@@ -152,7 +152,7 @@ struct MegaDecorationArt: View {
                     .scaleEffect(x: 0.55, y: 1.6)
                     .offset(y: -radius - len * 0.30)
                     .rotationEffect(.degrees(Double(i) / 12 * 360))
-                    .shadow(color: c2.opacity(0.7), radius: size * 0.04)
+                    
             }
             Circle().strokeBorder(c2.opacity(0.8), lineWidth: max(1.5, size * 0.022))
                 .padding(-size * 0.045)
@@ -180,11 +180,11 @@ struct MegaDecorationArt: View {
             }
             Circle().strokeBorder(Color.black.opacity(0.85), lineWidth: size * 0.10)
                 .padding(-size * 0.05)
-                .shadow(color: c2.opacity(0.4), radius: size * 0.03)
+                
             Circle().strokeBorder(LinearGradient(colors: [c1, Color.white, c2, c1], startPoint: .leading, endPoint: .trailing),
                                   style: StrokeStyle(lineWidth: max(2, size * 0.035), dash: [size * 0.09, size * 0.05], dashPhase: t * 14))
                 .padding(-size * 0.03)
-                .shadow(color: c1.opacity(0.8), radius: size * 0.06)
+                
         }
     }
 
@@ -193,11 +193,11 @@ struct MegaDecorationArt: View {
             Circle().strokeBorder(c1.opacity(0.85), style: StrokeStyle(lineWidth: max(2, size * 0.03), dash: [size * 0.10, size * 0.06]))
                 .padding(-size * 0.045)
                 .rotationEffect(.degrees(t * 16))
-                .shadow(color: c1.opacity(0.65), radius: size * 0.05)
+                
             Circle().strokeBorder(c2.opacity(0.85), style: StrokeStyle(lineWidth: max(1.5, size * 0.022), dash: [size * 0.06, size * 0.09]))
                 .padding(-size * 0.10)
                 .rotationEffect(.degrees(-t * 11))
-                .shadow(color: c2.opacity(0.65), radius: size * 0.05)
+                
             ForEach(0..<12, id: \.self) { i in
                 let wave = 0.5 + 0.5 * sin(t * 1.9 + Double(i) * 1.05)
                 Capsule()
@@ -235,10 +235,10 @@ struct MegaDecorationArt: View {
                     .frame(width: size * 0.026, height: size * 0.026)
                     .offset(y: -radius - size * 0.15)
                     .rotationEffect(.degrees(t * 26 + Double(index) * 120))
-                    .shadow(color: c2, radius: size * 0.03)
+                    
             }
         }
-        .shadow(color: c1.opacity(0.5), radius: size * 0.06)
+        
     }
 
     // MARK: constellation
@@ -263,7 +263,7 @@ struct MegaDecorationArt: View {
                     .frame(width: size * (index % 3 == 0 ? 0.026 : 0.016),
                            height: size * (index % 3 == 0 ? 0.026 : 0.016))
                     .position(x: size / 2 + points[index].x, y: size / 2 + points[index].y)
-                    .shadow(color: c1, radius: size * 0.025)
+                    
                     .opacity(0.65 + 0.35 * abs(sin(t * 1.6 + Double(index))))
             }
         }
@@ -280,7 +280,7 @@ struct MegaDecorationArt: View {
                     .offset(y: -radius - size * 0.015)
                     .rotationEffect(.degrees(Double(index) / 10 * 360 + t * 7))
                     .scaleEffect(1 + 0.10 * CGFloat(sin(t * 1.5 + Double(index) * 0.7)))
-                    .shadow(color: c1.opacity(0.35), radius: size * 0.02)
+                    
             }
             Circle()
                 .stroke(c2.opacity(0.35), lineWidth: max(1, size * 0.009))
@@ -312,7 +312,7 @@ struct MegaDecorationArt: View {
                 .frame(width: max(1, size * 0.011), height: size * 0.30)
                 .offset(y: -size * 0.15)
                 .rotationEffect(.degrees(t * 30))
-                .shadow(color: c1.opacity(0.6), radius: size * 0.02)
+                
         }
     }
 
@@ -327,7 +327,7 @@ struct MegaDecorationArt: View {
                     .rotationEffect(.degrees(t * 22 + Double(index) * 47))
                     .offset(y: -radius * (0.90 + 0.14 * CGFloat(sin(Double(index) * 1.7))))
                     .rotationEffect(.degrees(Double(index) / 12 * 360 + t * 12))
-                    .shadow(color: c1.opacity(0.55), radius: size * 0.02)
+                    
             }
             Circle()
                 .stroke(c2.opacity(0.22), lineWidth: max(0.7, size * 0.006))
@@ -352,7 +352,7 @@ struct MegaDecorationArt: View {
                 .stroke(c2.opacity(0.18), lineWidth: max(0.7, size * 0.006))
                 .padding(size * 0.04)
         }
-        .shadow(color: c1.opacity(0.3), radius: size * 0.05)
+        
     }
 
     // MARK: pixel
@@ -386,7 +386,7 @@ struct MegaDecorationArt: View {
                            height: size * (0.011 + 0.020 * (1 - progress)))
                     .offset(y: -radius * (0.32 + 0.64 * progress))
                     .rotationEffect(.degrees(progress * 720 + t * 26))
-                    .shadow(color: c2.opacity(0.55), radius: size * 0.012)
+                    
             }
             Circle()
                 .stroke(c2.opacity(0.16), lineWidth: max(0.7, size * 0.006))
@@ -403,20 +403,20 @@ struct MegaDecorationArt: View {
                         lineWidth: max(2.4, size * 0.028))
                 .frame(width: size * 1.34, height: size * 0.42)
                 .rotationEffect(.degrees(-18 + sin(t / 3) * 4))
-                .shadow(color: c1.opacity(0.55), radius: size * 0.05)
+                
             Ellipse()
                 .stroke(LinearGradient(colors: [c2, c1.opacity(0.15), c2], startPoint: .leading, endPoint: .trailing),
                         lineWidth: max(1.8, size * 0.020))
                 .frame(width: size * 1.22, height: size * 0.36)
                 .rotationEffect(.degrees(18 - sin(t / 3.4) * 4))
-                .shadow(color: c2.opacity(0.45), radius: size * 0.04)
+                
             ForEach(0..<2, id: \.self) { index in
                 Circle()
                     .fill(.white)
                     .frame(width: size * 0.028, height: size * 0.028)
                     .offset(x: (index == 0 ? -1 : 1) * size * 0.60, y: (index == 0 ? 1 : -1) * size * 0.10)
                     .opacity(0.55 + 0.45 * abs(sin(t * 2 + Double(index))))
-                    .shadow(color: c1, radius: size * 0.02)
+                    
             }
         }
     }
@@ -430,12 +430,12 @@ struct MegaDecorationArt: View {
                 .stroke(c1.opacity(0.85), style: StrokeStyle(lineWidth: max(2, size * 0.018), lineCap: .round))
                 .rotationEffect(.degrees(180))
                 .padding(-size * 0.01)
-                .shadow(color: c1.opacity(0.6), radius: size * 0.04)
+                
             ForEach(0..<5, id: \.self) { index in
                 CrownPoint(color: c1, accent: c2, unit: size, tall: index == 2)
                     .offset(y: -radius - size * 0.03)
                     .rotationEffect(.degrees(-90 + Double(index - 2) * 25))
-                    .shadow(color: c1.opacity(0.65), radius: size * 0.025)
+                    
             }
             Circle()
                 .stroke(c2.opacity(0.18), lineWidth: max(0.7, size * 0.006))
@@ -456,7 +456,7 @@ struct MegaDecorationArt: View {
                     .offset(y: -radius - size * 0.025)
                     .rotationEffect(.degrees(Double(index) / 6 * 360 + t * 9))
                     .opacity(0.30 + 0.70 * abs(sin(t * 2.8 + Double(index) * 1.3)))
-                    .shadow(color: c1, radius: size * 0.03)
+                    
             }
         }
     }
@@ -472,7 +472,7 @@ struct MegaDecorationArt: View {
                 SnowFlake(color: c1, accent: c2, unit: size)
                     .offset(y: -radius - size * 0.045)
                     .rotationEffect(.degrees(Double(index) / 8 * 360 + t * 8))
-                    .shadow(color: c1.opacity(0.55), radius: size * 0.025)
+                    
             }
             Circle()
                 .strokeBorder(c2.opacity(0.30),

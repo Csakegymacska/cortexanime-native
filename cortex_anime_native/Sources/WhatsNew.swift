@@ -23,6 +23,8 @@ enum WhatsNew {
     /// Beépített tartalék — amíg a manifest nem jön meg, vagy ha az üres.
     static var items: [(symbol: String, title: String, detail: String)] {
         [
+            ("gauge.with.dots.needle.33percent", "12.0.3 — deep performance cut",
+             "The remaining lag sources are gone: the season overlay no longer runs expensive blur filters over the whole screen, decoration glow shadows were replaced with a single rasterised layer, avatars decode once instead of on every render, and catalog JSON now parses on a background thread. Scrolling and opening screens should feel instant on iPhone 15."),
             ("snowflake", "12.0.2 — no more freezes",
              "Opening your profile no longer hitches: animated GIF banners and avatars now decode on a background thread (with smart frame sampling), and poster downscaling also moved off the main thread. An iPhone 15 should feel instant everywhere."),
             ("wrench.fill", "12.0.1 — profile header layout fix",
