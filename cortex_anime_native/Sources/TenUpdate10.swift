@@ -448,7 +448,7 @@ struct BannerDecorationArt10: View {
     private var c2: Color { decoration.secondary }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: still ? 1 : 1.0 / 24.0, paused: still)) { timeline in
+        TimelineView(.animation(minimumInterval: still ? 1 : 1.0 / 12.0, paused: still)) { timeline in
             let t = still ? 12.0 : timeline.date.timeIntervalSinceReferenceDate
             GeometryReader { geo in
                 art(size: geo.size, t: t)

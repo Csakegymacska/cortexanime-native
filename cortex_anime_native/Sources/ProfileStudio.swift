@@ -411,7 +411,7 @@ struct AnimatedBanner: View {
             if still {
                 Canvas { context, size in paint(&context, size: size, t: 12) }
             } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     Canvas { context, size in paint(&context, size: size, t: t) }
                 }

@@ -173,18 +173,17 @@ struct CortexMesh: View {
             let base = CortexPaletteStore.shared.current.background
             ZStack {
                 base
-                if #available(iOS 26.0, *), !still, !selected.isBlackStyle, !CortexPaletteStore.shared.customEnabled {
-                    TimelineView(.animation(minimumInterval: 1.0 / 12.0, paused: false)) { timeline in
-                        let t = timeline.date.timeIntervalSinceReferenceDate
-                        MeshGradient(
-                            width: 3, height: 3,
-                            points: meshPoints(t),
-                            colors: [selected.mesh[0], selected.mesh[1].opacity(scheme == .light ? 0.35 : 0.55), selected.mesh[0],
-                                     selected.mesh[2].opacity(scheme == .light ? 0.25 : 0.40), selected.mesh[0], selected.mesh[3],
-                                     selected.mesh[0], selected.mesh[1].opacity(scheme == .light ? 0.20 : 0.30), selected.mesh[0]]
-                        )
-                        .animation(.linear(duration: 0.2), value: t)
-                    }
+                if #available(iOS 26.0, *), !selected.isBlackStyle, !CortexPaletteStore.shared.customEnabled {
+                    // 12.0.0 PERF: statikus mesh. A korábbi 12fps-es, minden képernyőn
+                    // futó teljes-képernyős MeshGradient-animáció volt az app-szintű
+                    // lag fő forrása (GPU-kompozitálásből minden keretben).
+                    MeshGradient(
+                        width: 3, height: 3,
+                        points: meshPoints(0),
+                        colors: [selected.mesh[0], selected.mesh[1].opacity(scheme == .light ? 0.35 : 0.55), selected.mesh[0],
+                                 selected.mesh[2].opacity(scheme == .light ? 0.25 : 0.40), selected.mesh[0], selected.mesh[3],
+                                 selected.mesh[0], selected.mesh[1].opacity(scheme == .light ? 0.20 : 0.30), selected.mesh[0]]
+                    )
                 } else {
                     LinearGradient(colors: [(selected.isBlackStyle || CortexPaletteStore.shared.customEnabled) ? .clear : selected.accent.opacity(scheme == .light ? 0.10 : 0.20), base, base],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)

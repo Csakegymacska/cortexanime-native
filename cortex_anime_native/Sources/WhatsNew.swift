@@ -23,6 +23,16 @@ enum WhatsNew {
     /// Beépített tartalék — amíg a manifest nem jön meg, vagy ha az üres.
     static var items: [(symbol: String, title: String, detail: String)] {
         [
+            ("bolt.fill", "12.0.0 — big speed overhaul",
+             "The app is much faster now: the animated full-screen mesh background that redrew every screen at 12fps is static, season particles dropped from 60fps to 20fps, every decoration animation runs at half rate, and posters are decoded at their exact display size with a memory cache. Scrolling stays smooth everywhere."),
+            ("chart.bar.fill", "Top 10 in Hungary — poster row",
+             "Trending now fills a Netflix-style horizontal row with giant rank numbers and posters, right under the hero. Tap any card to open the title."),
+            ("hand.thumbsup.fill", "Rate titles — meet your For You row",
+             "Thumbs up, thumbs down or a heart on any title page now shapes recommendations. Your personal For You row scores every unwatched title against your taste and shows a match percentage on each poster."),
+            ("arrow.down.to.line.circle.fill", "Smart Downloads",
+             "Enable it in Downloads: when an episode finishes downloading, the next episode of the series starts automatically — binge offline without babysitting the queue."),
+            ("tv.fill", "Continue Watching, rebuilt",
+             "Your in-progress titles are now horizontal poster cards with a progress bar and a one-tap remove button, like on the big streaming apps."),
             ("rectangle.compress.vertical", "11.0.2 — profile header width fix",
              "The whole profile header is now hard-locked to the screen width — no element (GIF banner, XP bar or genre chips) can stretch it sideways anymore."),
             ("wrench.fill", "11.0.1 — GIF banner header fix",

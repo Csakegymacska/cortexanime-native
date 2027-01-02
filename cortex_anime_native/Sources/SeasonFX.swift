@@ -182,7 +182,8 @@ enum SeasonFX {
         @ObservedObject private var bursts = SeasonFXBursts.shared
 
         var body: some View {
-            TimelineView(.animation) { timeline in
+            // 12.0.0 PERF: 20fps elég a hulló részecskékhez (korábban 60fps, minden képernyőn újrarajzolt).
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
                 Self.canvas(date: timeline.date, bursts: bursts.bursts)
             }
             .allowsHitTesting(false)

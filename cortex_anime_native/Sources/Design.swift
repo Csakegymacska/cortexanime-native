@@ -11,13 +11,39 @@ extension Color {
 struct AnimeArtwork: View {
     @ObservedObject private var appearancePaletteRevision = CortexPaletteStore.shared
     let url: URL?
+    @State private var image: UIImage?
+
     var body: some View {
         GeometryReader { geo in
-            AsyncImage(url:url) { phase in
-                if let image = phase.image { image.resizable().scaledToFill() }
-                else { Rectangle().fill(LinearGradient(colors:[.purple.opacity(0.22),Color.cortexPanel],startPoint:.topLeading,endPoint:.bottomTrailing)).overlay { Image(systemName:"play.rectangle").foregroundStyle(Color.cortexText.opacity(0.25)) } }
-            }.frame(width:geo.size.width,height:geo.size.height).clipped()
+            ZStack {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Rectangle().fill(LinearGradient(colors:[.purple.opacity(0.22),Color.cortexPanel],startPoint:.topLeading,endPoint:.bottomTrailing)).overlay { Image(systemName:"play.rectangle").foregroundStyle(Color.cortexText.opacity(0.25)) }
+                }
+            }
+            .frame(width:geo.size.width,height:geo.size.height)
+            .clipped()
+            .task(id: url) { await load12(size: geo.size) }
         }.accessibilityHidden(true)
+    }
+
+    // 12.0.0 PERF: a megjelenítési méretre leskálázott, cache-elt dekódolás —
+    // korábban minden cella a teljes felbontású borítóképet dekódolta görgetéskor.
+    private func load12(size: CGSize) async {
+        guard let url else { image = nil; return }
+        let target = max(120, Int(max(size.width, size.height) * 2.2))
+        let bucket = (target + 99) / 100 * 100
+        let key = "\(url.absoluteString)#\(bucket)" as NSString
+        if let cached = ArtworkCache12.shared.image(forKey: key) {
+            image = cached
+            return
+        }
+        image = nil
+        guard let (data, _) = try? await URLSession.shared.data(from: url) else { return }
+        guard let thumb = ArtworkCache12.downsampled(data: data, maxPixel: bucket) else { return }
+        ArtworkCache12.shared.set(thumb, forKey: key)
+        if !Task.isCancelled { image = thumb }
     }
 }
 /// Remote animated image (GIF): frame-by-frame decode so Discord avatar and

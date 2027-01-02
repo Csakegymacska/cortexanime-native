@@ -887,7 +887,7 @@ struct DecorationArt: View {
     private var still: Bool { !animated || reduceMotion || !motionSettings.cardTilt }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: still ? 1 : 1.0 / 24.0, paused: still)) { timeline in
+        TimelineView(.animation(minimumInterval: still ? 1 : 1.0 / 12.0, paused: still)) { timeline in
             let t = still ? 12.0 : timeline.date.timeIntervalSinceReferenceDate
             ZStack {
                 switch decoration.style {

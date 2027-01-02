@@ -40,6 +40,7 @@ struct NativeDetail: View {
                         .accessibilityIdentifier("detail.share")
                     }
                 }
+                RatingRow12(anime: anime)
                 Button { showDownloads = true } label: {
                     HStack { Image(systemName:"arrow.down.circle.fill").font(.title2);VStack(alignment:.leading,spacing:3) { Text("Download").font(.headline);Text("Episode or full season · Offline on this device").font(.caption).foregroundStyle(.secondary) };Spacer();Image(systemName:"chevron.right").font(.caption.bold()) }.padding(14).frame(minHeight:58).background(Color.cortexPanel,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).stroke(Color.cortexPurple.opacity(0.35)))
                 }.buttonStyle(.plain).tint(Color.cortexPurple).disabled(anime.episodeLimit(language:language) == 0).accessibilityIdentifier("detail.download")

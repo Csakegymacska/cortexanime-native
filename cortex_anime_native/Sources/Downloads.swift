@@ -510,6 +510,10 @@ struct DownloadItem: Codable, Identifiable {
             if playable && offline && captionsSaved { $0.state = "downloaded";$0.progress = 1;$0.note = nil }
             else { $0.state = "failed";$0.note = "The video or selected subtitles did not pass the offline check." }
         }
+        // 12.0.0 Smart Downloads: ha kész, a következő epizód automatikusan indul.
+        if let fresh = items.first(where: { $0.id == item.id }), fresh.state == "downloaded" {
+            await maybeQueueNextEpisode12(fresh)
+        }
     }
 }
 

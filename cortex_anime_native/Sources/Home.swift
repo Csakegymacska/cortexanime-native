@@ -31,6 +31,7 @@ struct NativeHome: View {
                 dailyMixShelf
                 orderedShelves
                 megaShelves900
+                ForYouRow12()
                 genreLinks
                 SurpriseMe8Button()
                 Text(catalog.updated.map { "Source: " + catalog.metadataSource + " · Updated " + $0.formatted(date:.abbreviated,time:.shortened) } ?? "Live metadata with an automatic backup catalog.").font(.caption2).foregroundStyle(Color.cortexText.opacity(0.4)).accessibilityIdentifier("home.metadataSource")
@@ -224,10 +225,16 @@ struct NativeHome: View {
         ScrollView(.horizontal,showsIndicators:false) { HStack(spacing:9) { ForEach(["Action","Fantasy","Romance","Comedy","Ecchi","Drama","Sci-Fi","Horror","Mystery","Thriller","Supernatural","Sports","Slice of Life"],id:\.self) { genre in NavigationLink { NativeBrowse(mode:.search,initialGenre:genre) } label: { Text(genre).font(.caption.bold()).padding(.horizontal,16).frame(minHeight:44).background(.white.opacity(0.05),in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.08),lineWidth:1)) }.buttonStyle(.plain) } } }
     }
     private var trending: some View {
+        // 12.0.0: Netflix-stílusú Top 10 posztersor óriás rangszámokkal.
         VStack(alignment:.leading,spacing:13) {
-            HStack { SectionHeading(title:catalog.backupMetadata ? "Popular now" : "Top 10 Trending");Pill(text:catalog.backupMetadata ? "Kitsu backup" : "AniList") }
-            ForEach(Array(catalog.trending.prefix(10).enumerated()),id:\.element.id) { rank,anime in
-                NavigationLink { NativeDetail(seed:anime) } label: { NativeTrendingRow(anime:anime,rank:rank) }.buttonStyle(.plain)
+            HStack { SectionHeading(title:catalog.backupMetadata ? "Popular now" : AppLanguage.text(en:"Top 10 in Hungary",hu:"Top 10 Magyarországon"));Pill(text:catalog.backupMetadata ? "Kitsu backup" : "AniList") }
+            ScrollView(.horizontal, showsIndicators:false) {
+                HStack(alignment:.bottom, spacing:6) {
+                    ForEach(Array(catalog.trending.prefix(10).enumerated()),id:\.element.id) { rank,anime in
+                        NavigationLink { NativeDetail(seed:anime) } label: { Top10Card12(anime:anime, rank:rank) }.buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 2)
             }
         }
     }
@@ -237,17 +244,22 @@ struct NativeHome: View {
         return min(1, max(0, record.seconds / record.duration))
     }
     private var continueWatching: some View {
-        VStack(alignment:.leading,spacing:12) { SectionHeading(title:"Continue watching");ForEach(library.history.prefix(3)) { record in NavigationLink { NativeDetail(seed:record.anime,resumeEpisode:record.episode) } label: { HStack(spacing:12) { AnimeArtwork(url:record.anime.cover).frame(width:45,height:65).clipShape(RoundedRectangle(cornerRadius:9));VStack(alignment:.leading,spacing:6) {
-                            Text(record.anime.title).font(.subheadline.bold()).lineLimit(2)
-                            Text("Episode \(record.episode) · \(Int(record.seconds)/60) min watched").font(.caption).foregroundStyle(.secondary)
-                            GeometryReader { geo in
-                                ZStack(alignment:.leading) {
-                                    Capsule().fill(Color.white.opacity(0.10)).frame(height:4)
-                                    Capsule().fill(LinearGradient(colors:[Color.cortexPurple,.cyan],startPoint:.leading,endPoint:.trailing))
-                                        .frame(width:max(4,geo.size.width*progressFraction(record)),height:4)
-                                }
-                            }.frame(height:4)
-                        };Spacer();Image(systemName:"play.circle.fill").font(.title2).foregroundStyle(Color.cortexPurple) }.padding(12).background(Color.cortexPanel,in:RoundedRectangle(cornerRadius:17)) }.buttonStyle(.plain) } }
+        // 12.0.0: Netflix-stílusú vízszintes Folytatás-sor haladáscsíkkal és törléssel.
+        Group {
+            if library.history.contains(where: { !$0.completed }) {
+                VStack(alignment:.leading, spacing:12) {
+                    SectionHeading(title: AppLanguage.text(en:"Continue watching", hu:"Folytatás"))
+                    ScrollView(.horizontal, showsIndicators:false) {
+                        HStack(spacing:14) {
+                            ForEach(library.history.filter { !$0.completed }.prefix(10)) { record in
+                                NavigationLink { NativeDetail(seed:record.anime, resumeEpisode:record.episode) } label: { ContinueCard12(record:record) }.buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 2)
+                    }
+                }
+            }
+        }
     }
 }
 struct NativeHero: View {

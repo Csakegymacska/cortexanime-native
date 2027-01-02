@@ -163,6 +163,7 @@ struct NativeDownloads: View {
                     ForEach(visible) { group in seriesCard(group) }
                 }
                 qualityCard
+                SmartDownloadsCard12()
                 cleanupCard
                 rulesCard
                 if let error = downloads.storageError {
