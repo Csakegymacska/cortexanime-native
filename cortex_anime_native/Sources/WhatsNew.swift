@@ -23,6 +23,8 @@ enum WhatsNew {
     /// Beépített tartalék — amíg a manifest nem jön meg, vagy ha az üres.
     static var items: [(symbol: String, title: String, detail: String)] {
         [
+            ("rectangle.compress.vertical", "11.0.2 — profile header width fix",
+             "The whole profile header is now hard-locked to the screen width — no element (GIF banner, XP bar or genre chips) can stretch it sideways anymore."),
             ("wrench.fill", "11.0.1 — GIF banner header fix",
              "Animated GIF profile banners no longer stretch the whole header wider than the screen — stat cards and the XP bar fit again on every banner."),
             ("sparkles", "11.0.0 PRISM is here — decorations, reborn",

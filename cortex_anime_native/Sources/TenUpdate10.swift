@@ -1105,6 +1105,7 @@ struct XpProgressBar10: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity)
         .padding(12)
         .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 15))
         .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.white.opacity(0.08), lineWidth: 1))

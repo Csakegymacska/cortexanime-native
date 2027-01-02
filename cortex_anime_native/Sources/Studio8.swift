@@ -435,12 +435,23 @@ struct ProfileHeader8: View {
     }
 
     var body: some View {
-        Group {
-            if studio.layout == .compact {
-                compactHeader
-            } else {
-                bannerHeader
+        // 11.0.2: KEMÉNY szélesség-korlát a teljes fejléc körül. A 11.0.0/11.0.1
+        // javítások a bannerre fókuszáltak, de a fejléc bármely belsõ eleme
+        // (chips-sor, XP-sáv, banner-dekoráció) szétfeszíthette a konténert —
+        // a .frame(maxWidth:) pedig nem zsugorítja az intrinsic méretet
+        // jelentõ nézeteket. Ez a GeometryReader-alapú rögzített szélesség
+        // a forrástól függetlenül garantálja, hogy a fejléc sosem szélesebb
+        // a soránál.
+        GeometryReader { geo in
+            Group {
+                if studio.layout == .compact {
+                    compactHeader
+                } else {
+                    bannerHeader
+                }
             }
+            .frame(width: geo.size.width)
+            .clipped()
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: studio.layout)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: studio.shape)
