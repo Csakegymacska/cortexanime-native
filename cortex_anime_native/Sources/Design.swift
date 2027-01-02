@@ -41,7 +41,12 @@ struct AnimeArtwork: View {
         }
         image = nil
         guard let (data, _) = try? await URLSession.shared.data(from: url) else { return }
-        guard let thumb = ArtworkCache12.downsampled(data: data, maxPixel: bucket) else { return }
+        // 12.0.2 PERF: a thumbnail-készítés is háttérszálon fut (görgetés közben
+        // a főszálon sorban álló dekódolások okoztak mikro-akadásokat).
+        let thumb = await Task.detached(priority: .utility) { [data] in
+            ArtworkCache12.downsampled(data: data, maxPixel: bucket)
+        }.value
+        guard let thumb else { return }
         ArtworkCache12.shared.set(thumb, forKey: key)
         if !Task.isCancelled { image = thumb }
     }

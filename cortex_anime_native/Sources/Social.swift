@@ -359,22 +359,41 @@ struct ChatImage: View {
     }
 }
 
-struct AnimatedImage: UIViewRepresentable {
+struct AnimatedImage: View {
     let data: Data
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                AnimatedImageRepresentable(image: image)
+            }
+        }
+        .task(id: data) {
+            // 12.0.2 PERF: a GIF-kockák dekódolása háttérszálon fut — korábban
+            // a makeUIView a főszálon dekódolt, és a profilra lépéskor
+            // érezhetően befagyott az app (egy iPhone 15-nek ez nem fér bele).
+            let decoded = await Task.detached(priority: .userInitiated) { [data] in
+                UIImage.animatedImage(withGIFData: data) ?? UIImage(data: data)
+            }.value
+            if !Task.isCancelled { image = decoded }
+        }
+    }
+}
+
+private struct AnimatedImageRepresentable: UIViewRepresentable {
+    let image: UIImage
     func makeUIView(context: Context) -> UIImageView {
         let view = UIImageView()
         view.contentMode = .scaleAspectFill
         view.clipsToBounds = true
-        view.image = UIImage.animatedImage(withGIFData: data) ?? UIImage(data: data)
+        view.image = image
         return view
     }
     func updateUIView(_ uiView: UIImageView, context: Context) {
-        if uiView.image == nil { uiView.image = UIImage.animatedImage(withGIFData: data) ?? UIImage(data: data) }
+        if uiView.image !== image { uiView.image = image }
     }
-    // 11.0.1: a GIF-bannerek natív pixelmerete (akár 720pt) feszitette szet
-    // a profilfejlecet — a representable a javasolt meretet adja vissza, igy
-    // sosem lesz nagyobb a kapott keretnél (a .frame(maxWidth:) önmagaban
-    // nem zsugorítja az intrinsic meretet jelento nezetet).
+    // 11.0.1 fix marad: a javasolt méretet adjuk vissza, sosem az intrinsic GIF-méretet.
     func sizeThatFits(_ proposal: ProposedViewSize, _ uiView: UIImageView, _ context: Context) -> CGSize {
         let intrinsic = uiView.intrinsicContentSize
         var width = proposal.width ?? intrinsic.width
@@ -387,20 +406,23 @@ struct AnimatedImage: UIViewRepresentable {
 
 extension UIImage {
     /// Frame-by-frame decode of an animated GIF into a single animated UIImage.
-    static func animatedImage(withGIFData data: Data) -> UIImage? {
+    static func animatedImage(withGIFData data: Data, maxFrames: Int = 90) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let count = CGImageSourceGetCount(source)
         guard count > 1 else { return nil }
+        // 12.0.2 PERF: hosszú GIF-eknél mintavételezünk (max ~90 kocka) —
+        // a teljes kockasor dekódolása + memóriája volt a befagyás oka.
+        let step = max(1, count / max(1, maxFrames))
         var frames: [UIImage] = []
         var duration: Double = 0
-        for index in 0..<count {
+        for index in stride(from: 0, to: count, by: step) {
             guard let frame = CGImageSourceCreateImageAtIndex(source, index, nil) else { continue }
             frames.append(UIImage(cgImage: frame))
             let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
             let gif = properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
             let delay = (gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
                 ?? (gif?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
-            duration += max(0.02, delay)
+            duration += max(0.02, delay) * Double(step)
         }
         guard frames.count > 1 else { return nil }
         return UIImage.animatedImage(with: frames, duration: duration)
