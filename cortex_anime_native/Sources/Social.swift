@@ -371,6 +371,18 @@ struct AnimatedImage: UIViewRepresentable {
     func updateUIView(_ uiView: UIImageView, context: Context) {
         if uiView.image == nil { uiView.image = UIImage.animatedImage(withGIFData: data) ?? UIImage(data: data) }
     }
+    // 11.0.1: a GIF-bannerek natív pixelmerete (akár 720pt) feszitette szet
+    // a profilfejlecet — a representable a javasolt meretet adja vissza, igy
+    // sosem lesz nagyobb a kapott keretnél (a .frame(maxWidth:) önmagaban
+    // nem zsugorítja az intrinsic meretet jelento nezetet).
+    func sizeThatFits(_ proposal: ProposedViewSize, _ uiView: UIImageView, _ context: Context) -> CGSize {
+        let intrinsic = uiView.intrinsicContentSize
+        var width = proposal.width ?? intrinsic.width
+        var height = proposal.height ?? intrinsic.height
+        if !width.isFinite { width = intrinsic.width }
+        if !height.isFinite { height = intrinsic.height }
+        return CGSize(width: width, height: height)
+    }
 }
 
 extension UIImage {
