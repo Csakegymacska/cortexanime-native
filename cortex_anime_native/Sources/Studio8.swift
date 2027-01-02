@@ -435,23 +435,18 @@ struct ProfileHeader8: View {
     }
 
     var body: some View {
-        // 11.0.2: KEMÉNY szélesség-korlát a teljes fejléc körül. A 11.0.0/11.0.1
-        // javítások a bannerre fókuszáltak, de a fejléc bármely belsõ eleme
-        // (chips-sor, XP-sáv, banner-dekoráció) szétfeszíthette a konténert —
-        // a .frame(maxWidth:) pedig nem zsugorítja az intrinsic méretet
-        // jelentõ nézeteket. Ez a GeometryReader-alapú rögzített szélesség
-        // a forrástól függetlenül garantálja, hogy a fejléc sosem szélesebb
-        // a soránál.
-        GeometryReader { geo in
-            Group {
-                if studio.layout == .compact {
-                    compactHeader
-                } else {
-                    bannerHeader
-                }
+        // 12.0.1: a 11.0.2-es GeometryReaderes szélesség-korlát Listában
+        // elrontotta a sor magasságmérését (átfedő, vágott fejléc és
+        // görgetési rángás). Ehelyett minden szélesedésre képes belsõ sor
+        // (chips, stat-pillok, badge-ek) vízszintes ScrollView lett, a név
+        // pedig skálázódik — így egyik elem sem jelenthet a javaslatnál
+        // nagyobb szélességet, a magasság pedig természetes marad.
+        Group {
+            if studio.layout == .compact {
+                compactHeader
+            } else {
+                bannerHeader
             }
-            .frame(width: geo.size.width)
-            .clipped()
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: studio.layout)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: studio.shape)
@@ -504,7 +499,7 @@ struct ProfileHeader8: View {
             .padding(.bottom, studio.layout == .poster ? 58 : 42)
 
             if studio.layout != .cinematic {
-                Text(name).font(.title2.bold())
+                Text(name).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7)
                 if !studio.tagline.isEmpty {
                     Text(studio.tagline).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                         .multilineTextAlignment(.center)
@@ -562,26 +557,36 @@ struct ProfileHeader8: View {
         if !studio.genres.isEmpty || !links.isEmpty {
             VStack(spacing: 6) {
                 if !studio.genres.isEmpty {
-                    HStack(spacing: 6) {
-                        ForEach(studio.genres, id: \.self) { genre in
-                            Text(genre.uppercased())
-                                .font(.system(size: 9, weight: .black)).tracking(0.8)
-                                .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background(accent.opacity(0.16), in: Capsule())
-                                .foregroundStyle(accent)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            Spacer(minLength: 0)
+                            ForEach(studio.genres, id: \.self) { genre in
+                                Text(genre.uppercased())
+                                    .font(.system(size: 9, weight: .black)).tracking(0.8)
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .background(accent.opacity(0.16), in: Capsule())
+                                    .foregroundStyle(accent)
+                            }
+                            Spacer(minLength: 0)
                         }
+                        .frame(maxWidth: .infinity)
                     }
                 }
                 if !links.isEmpty {
-                    HStack(spacing: 8) {
-                        ForEach(links) { link in
-                            Label(link.text, systemImage: link.icon)
-                                .font(.system(size: 10, weight: .semibold))
-                                .lineLimit(1)
-                                .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background(Color.white.opacity(0.07), in: Capsule())
-                                .foregroundStyle(.secondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            Spacer(minLength: 0)
+                            ForEach(links) { link in
+                                Label(link.text, systemImage: link.icon)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .background(Color.white.opacity(0.07), in: Capsule())
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
                         }
+                        .frame(maxWidth: .infinity)
                     }
                 }
             }
@@ -590,7 +595,9 @@ struct ProfileHeader8: View {
 
     @ViewBuilder private var statRow: some View {
         if !studio.hideStats {
+            ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                Spacer(minLength: 0)
                 if studio.showPoints {
                     Label("\(balance)", systemImage: "star.circle.fill")
                         .font(.system(size: 12, weight: .black))
@@ -608,10 +615,15 @@ struct ProfileHeader8: View {
                 if studio.showEpisodes {
                     Pill(text: "Watched: \(episodes) eps")
                 }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity)
             }
         }
         if !pinned.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                Spacer(minLength: 0)
                 ForEach(pinned) { badge in
                     Image(systemName: badge.icon)
                         .font(.system(size: 12, weight: .bold))
@@ -620,6 +632,9 @@ struct ProfileHeader8: View {
                         .background(accent.opacity(0.14), in: Circle())
                         .accessibilityLabel(badge.name)
                 }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity)
             }
         }
         if !signedIn {

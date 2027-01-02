@@ -23,6 +23,8 @@ enum WhatsNew {
     /// Beépített tartalék — amíg a manifest nem jön meg, vagy ha az üres.
     static var items: [(symbol: String, title: String, detail: String)] {
         [
+            ("wrench.fill", "12.0.1 — profile header layout fix",
+             "The profile header no longer overlaps itself or clips the name and XP bar, and scrolling the profile is smooth again — the width guard now works by making every header row fit the screen instead of forcing the box."),
             ("bolt.fill", "12.0.0 — big speed overhaul",
              "The app is much faster now: the animated full-screen mesh background that redrew every screen at 12fps is static, season particles dropped from 60fps to 20fps, every decoration animation runs at half rate, and posters are decoded at their exact display size with a memory cache. Scrolling stays smooth everywhere."),
             ("chart.bar.fill", "Top 10 in Hungary — poster row",
