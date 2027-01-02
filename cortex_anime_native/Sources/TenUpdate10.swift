@@ -572,24 +572,31 @@ struct BannerDecorationArt10: View {
         }
     }
 
+    private func phoenixEmber(_ i: Int, _ size: CGSize, _ t: Double) -> some View {
+        let layer = i % 3
+        let speed = (16.0 + seed(i, 4) * 22.0) * (0.5 + Double(layer) * 0.6)
+        let span = Double(size.height) + 24
+        let y = Double(size.height) - fmod(seed(i, 2) * span + t * speed, span) + 10
+        let x = seed(i, 1) * Double(size.width) + sin(t * (1.1 + Double(layer) * 0.4) + Double(i) * 1.4) * (6 + Double(layer) * 5)
+        let r: CGFloat = 1 + CGFloat(layer) * 1.6 + CGFloat(seed(i, 3)) * 1.8
+        let flick = 0.4 + 0.6 * abs(sin(t * (1.8 + Double(layer) * 0.7) + Double(i) * 2.3))
+        let emberColor: Color = layer == 2 ? c2 : c1
+        let glowR: CGFloat = layer == 2 ? 7 : 3
+        let alpha: Double = flick * (0.45 + Double(layer) * 0.22)
+        return Circle().fill(emberColor)
+            .frame(width: r * 2, height: r * 2)
+            .position(x: CGFloat(x), y: CGFloat(y))
+            .opacity(alpha)
+            .shadow(color: c1, radius: glowR)
+    }
+
     private func phoenixEmbers(_ size: CGSize, _ t: Double) -> some View {
-        ZStack(alignment: .bottom) {
-            LinearGradient(colors: [.clear, c1.opacity(0.30 + 0.10 * sin(t * 1.4))], startPoint: .top, endPoint: .bottom)
-                .frame(height: size.height * 0.55)
-            ForEach(0..<34, id: \.self) { i in
-                let layer = i % 3
-                let speed = (16.0 + seed(i, 4) * 22.0) * (0.5 + Double(layer) * 0.6)
-                let span = Double(size.height) + 24
-                let y = Double(size.height) - fmod(seed(i, 2) * span + t * speed, span) + 10
-                let x = seed(i, 1) * Double(size.width) + sin(t * (1.1 + Double(layer) * 0.4) + Double(i) * 1.4) * (6 + Double(layer) * 5)
-                let r: CGFloat = 1 + CGFloat(layer) * 1.6 + CGFloat(seed(i, 3)) * 1.8
-                let flick = 0.4 + 0.6 * abs(sin(t * (1.8 + Double(layer) * 0.7) + Double(i) * 2.3))
-                Circle().fill(layer == 2 ? c2 : c1)
-                    .frame(width: r * 2, height: r * 2)
-                    .position(x: CGFloat(x), y: CGFloat(y))
-                    .opacity(flick * (0.45 + Double(layer) * 0.22))
-                    .shadow(color: c1, radius: layer == 2 ? 7 : 3)
-            }
+        let baseAlpha: Double = 0.30 + 0.10 * sin(t * 1.4)
+        let baseGrad = LinearGradient(colors: [Color.clear, c1.opacity(baseAlpha)], startPoint: .top, endPoint: .bottom)
+        let glow: some View = baseGrad.frame(height: size.height * 0.55)
+        return ZStack(alignment: .bottom) {
+            glow
+            ForEach(0..<34, id: \.self) { i in phoenixEmber(i, size, t) }
         }
         .frame(height: size.height)
     }
